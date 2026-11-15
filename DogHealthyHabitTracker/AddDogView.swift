@@ -4,19 +4,19 @@ import PhotosUI
 struct AddDogView: View {
     @Environment(\.dismiss) private var dismiss
     var dogToEdit: Dog?
-    var initialWeightUnit: WeightUnit = .kg
+    var initialWeightUnit: WeightUnit = .lbs
     var onSave: (Dog) -> Void
     
     @State private var name: String = ""
     @State private var breed: String = ""
     @State private var birthDate: Date = Calendar.current.date(byAdding: .year, value: -2, to: Date()) ?? Date()
     @State private var gender: DogGender = .male
-    @State private var weightUnit: WeightUnit = .kg
+    @State private var weightUnit: WeightUnit = .lbs
     @State private var weightString: String = "15.0"
     @State private var microchipId: String = ""
     @State private var allergiesString: String = ""
     @State private var selectedIcon: String = "pawprint.fill"
-    @State private var selectedColorHex: String = "#28A745"
+    @State private var selectedColorHex: String = DogTheme.darkGreen.toHex()
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var selectedPhotoData: Data? = nil
     
@@ -39,22 +39,22 @@ struct AddDogView: View {
         "shield.fill"
     ]
     
-    private let availableColors: [(hex: String, name: String)] = [
-        ("#28A745", "Emerald Green"),
-        ("#168038", "Forest Green"),
-        ("#2B82E8", "Sky Blue"),
-        ("#1253A4", "Ocean Blue"),
-        ("#FA8231", "Vibrant Orange"),
-        ("#FA7A85", "Salmon Pink"),
-        ("#00A896", "Teal"),
-        ("#8854D0", "Purple")
+    private let availableColorHex = [
+        "#F54927", // Red
+        DogTheme.accentOrange.toHex(),
+        "#F2E63A", // Yellow
+        DogTheme.primaryGreen.toHex(),
+        "#00A896", // Teal
+        DogTheme.primaryBlue.toHex(),
+        "#8854D0", // Purple
+        DogTheme.salmonPink.toHex()
     ]
     
     var isEditing: Bool {
         dogToEdit != nil
     }
     
-    init(dogToEdit: Dog? = nil, initialWeightUnit: WeightUnit = .kg, onSave: @escaping (Dog) -> Void) {
+    init(dogToEdit: Dog? = nil, initialWeightUnit: WeightUnit = .lbs, onSave: @escaping (Dog) -> Void) {
         self.dogToEdit = dogToEdit
         self.initialWeightUnit = initialWeightUnit
         self.onSave = onSave
@@ -74,7 +74,7 @@ struct AddDogView: View {
             _selectedPhotoData = State(initialValue: dog.photoData)
         } else {
             _weightUnit = State(initialValue: initialWeightUnit)
-            let defaultVal = WeightUnit.convert(weightKg: 15.0, to: initialWeightUnit)
+            let defaultVal = WeightUnit.convert(weightKg: 15.87573, to: initialWeightUnit)
             _weightString = State(initialValue: String(format: "%.1f", defaultVal))
         }
     }
@@ -103,8 +103,8 @@ struct AddDogView: View {
                                 .font(.caption.weight(.bold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
-                                .background(DogTheme.softOrange)
-                                .foregroundStyle(DogTheme.accentOrange)
+                                .background(DogTheme.softBlue)
+                                .foregroundStyle(DogTheme.primaryBlue)
                                 .clipShape(Capsule())
                             }
                             
@@ -220,48 +220,50 @@ struct AddDogView: View {
                                         Image(systemName: icon)
                                             .font(.title3)
                                             .frame(width: 44, height: 44)
-                                            .background(selectedIcon == icon ? DogTheme.accentOrange.opacity(0.18) : DogTheme.subtleGray)
-                                            .foregroundStyle(selectedIcon == icon ? DogTheme.accentOrange : .primary)
+                                            .background(selectedIcon == icon ? DogTheme.softBlue : DogTheme.subtleGray)
+                                            .foregroundStyle(selectedIcon == icon ? DogTheme.primaryBlue : .primary)
                                             .clipShape(Circle())
                                             .overlay(
                                                 Circle()
-                                                    .stroke(selectedIcon == icon ? DogTheme.accentOrange : Color.clear, lineWidth: 2)
+                                                    .stroke(selectedIcon == icon ? DogTheme.primaryBlue : Color.clear, lineWidth: 2)
                                             )
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                             .padding(.vertical, 4)
+                            .padding(.horizontal, 2)
                         }
                     }
                     
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Choose Theme Color")
+                        Text("Choose Icon Color")
                             .font(.caption)
                             .foregroundStyle(DogTheme.textSecondary)
                         
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
-                                ForEach(availableColors, id: \.hex) { item in
+                                ForEach(availableColorHex, id: \.hashValue) { item in
                                     Button {
-                                        selectedColorHex = item.hex
+                                        selectedColorHex = item
                                     } label: {
                                         Circle()
-                                            .fill(Color(hex: item.hex) ?? .green)
+                                            .fill(Color(hex: item) ?? DogTheme.darkGreen)
                                             .frame(width: 36, height: 36)
                                             .overlay(
                                                 Circle()
-                                                    .stroke(Color.white, lineWidth: selectedColorHex == item.hex ? 3 : 0)
+                                                    .stroke(Color.white, lineWidth: selectedColorHex == item ? 3 : 0)
                                             )
                                             .overlay(
                                                 Circle()
-                                                    .stroke(selectedColorHex == item.hex ? Color.primary : Color.clear, lineWidth: selectedColorHex == item.hex ? 2 : 0)
+                                                    .stroke(selectedColorHex == item ? Color.primary : Color.clear, lineWidth: selectedColorHex == item ? 2 : 0)
                                             )
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                             .padding(.vertical, 4)
+                            .padding(.horizontal, 2)
                         }
                     }
                 }
@@ -287,7 +289,7 @@ struct AddDogView: View {
                         }
                         Toggle(isOn: $includeTeethBrushing) {
                             Label("Teeth Brushing / Dental Chew", systemImage: "sparkles")
-                                .foregroundStyle(DogTheme.accentOrange)
+                                .foregroundStyle(DogTheme.tealAccent)
                         }
                         Toggle(isOn: $includeSupplements) {
                             Label("Daily Vitamin / Supplement", systemImage: "pills.fill")
@@ -322,7 +324,7 @@ struct AddDogView: View {
                         saveDog()
                     }
                     .font(.headline)
-                    .foregroundStyle(name.trimmingCharacters(in: .whitespaces).isEmpty ? Color.gray : DogTheme.accentOrange)
+                    .foregroundStyle(name.trimmingCharacters(in: .whitespaces).isEmpty ? Color.gray : DogTheme.primaryBlue)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }

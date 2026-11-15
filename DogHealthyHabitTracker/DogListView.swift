@@ -7,11 +7,11 @@ struct DogListView: View {
     
     // Overall stats
     private var totalHabitsToday: Int {
-        store.dogs.reduce(0) { $0 + $1.dailyHabits.reduce(0) { $0 + $1.targetCountPerDay } }
+        store.dogs.reduce(0) { $0 + $1.todayTotalTargetSteps }
     }
     
     private var completedHabitsToday: Int {
-        store.dogs.reduce(0) { $0 + $1.dailyHabits.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) } }
+        store.dogs.reduce(0) { $0 + $1.todayCompletedSteps }
     }
     
     private var overallProgress: Double {
@@ -66,18 +66,17 @@ struct DogListView: View {
                     Button {
                         showingAddDogSheet = true
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: "plus.circle.fill")
-                                .font(.headline)
+                                .font(.subheadline)
                             Text("Add Dog")
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(DogTheme.accentOrange)
-                        .foregroundStyle(.white)
+                        .background(DogTheme.softBlue)
+                        .foregroundStyle(DogTheme.primaryBlue)
                         .clipShape(Capsule())
-                        .shadow(color: DogTheme.accentOrange.opacity(0.3), radius: 4, x: 0, y: 2)
                     }
                 }
             }
@@ -215,15 +214,15 @@ struct DogListView: View {
                 
                 // Status Badge
                 VStack(alignment: .trailing, spacing: 4) {
-                    if dog.dailyHabits.isEmpty {
-                        Text("No Habits")
+                    if dog.dailyHabits.isEmpty && dog.activeMedications.isEmpty {
+                        Text("No Routine")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(DogTheme.subtleGray)
                             .foregroundStyle(DogTheme.textSecondary)
                             .clipShape(Capsule())
-                    } else if dog.todayHabitProgress == 1.0 {
+                    } else if dog.isFullyCaredForToday {
                         HStack(spacing: 4) {
                             Image(systemName: "checkmark.circle.fill")
                             Text("All Done")
@@ -235,13 +234,13 @@ struct DogListView: View {
                         .foregroundStyle(DogTheme.primaryGreen)
                         .clipShape(Capsule())
                     } else {
-                        let remaining = dog.dailyHabits.count - dog.todayHabitsCompletedCount
+                        let remaining = dog.todayTotalTargetSteps - dog.todayCompletedSteps
                         Text("\(remaining) left")
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(DogTheme.softOrange)
-                            .foregroundStyle(DogTheme.accentOrange)
+                            .background(DogTheme.softPurple)
+                            .foregroundStyle(DogTheme.purpleAccent)
                             .clipShape(Capsule())
                     }
                     
@@ -252,8 +251,8 @@ struct DogListView: View {
                 }
             }
             
-            // Quick Habit Checklist Row (Allows quick check-in right from card!)
-            if !dog.dailyHabits.isEmpty {
+            // Quick Habit & Medication Checklist Row (Allows quick check-in right from card!)
+            if !dog.dailyHabits.isEmpty || !dog.activeMedications.isEmpty {
                 Divider()
                 
                 VStack(alignment: .leading, spacing: 8) {
@@ -289,14 +288,54 @@ struct DogListView: View {
                                                 .font(.caption2.weight(.bold))
                                                 .padding(.horizontal, 4)
                                                 .padding(.vertical, 1)
-                                                .background(isDone ? DogTheme.softGreen : DogTheme.softOrange)
-                                                .foregroundStyle(isDone ? DogTheme.primaryGreen : DogTheme.accentOrange)
+                                                .background(isDone ? DogTheme.softGreen : DogTheme.softPurple)
+                                                .foregroundStyle(isDone ? DogTheme.primaryGreen : DogTheme.purpleAccent)
                                                 .clipShape(Capsule())
                                         }
                                     }
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
                                     .background(isDone ? DogTheme.softGreen.opacity(0.5) : DogTheme.subtleGray.opacity(0.6))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            
+                            // Active Medications in Today's Checklist
+                            ForEach(dog.activeMedications) { med in
+                                let isDone = med.isCompleted(on: Date())
+                                let count = med.completedCount(on: Date())
+                                let target = med.targetCountPerDay
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                        store.toggleMedicationDailyCompletion(dogId: dog.id, medicationId: med.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: isDone ? "checkmark.circle.fill" : (count > 0 ? "circle.inset.filled" : "pills.fill"))
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(isDone ? DogTheme.primaryGreen : DogTheme.purpleAccent)
+                                        
+                                        Text(med.name)
+                                            .font(.caption.weight(isDone ? .regular : .semibold))
+                                            .strikethrough(isDone, color: DogTheme.textSecondary)
+                                            .foregroundStyle(isDone ? DogTheme.textSecondary : .primary)
+                                            .lineLimit(1)
+                                        
+                                        if target > 1 {
+                                            Text("\(count)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 4)
+                                                .padding(.vertical, 1)
+                                                .background(isDone ? DogTheme.softGreen : DogTheme.softTeal)
+                                                .foregroundStyle(isDone ? DogTheme.primaryGreen : DogTheme.tealAccent)
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(isDone ? DogTheme.softGreen.opacity(0.5) : DogTheme.softPurple.opacity(0.6))
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
@@ -354,9 +393,9 @@ struct DogListView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(DogTheme.accentOrange)
+                .background(DogTheme.primaryBlue)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: DogTheme.accentOrange.opacity(0.3), radius: 8, x: 0, y: 4)
+                .shadow(color: DogTheme.primaryBlue.opacity(0.25), radius: 6, x: 0, y: 3)
             }
             .padding(.horizontal, 32)
             

@@ -15,7 +15,7 @@ class DogStore {
            let unit = WeightUnit(rawValue: saved) {
             return unit
         }
-        return .kg
+        return .lbs
     }() {
         didSet {
             UserDefaults.standard.set(preferredWeightUnit.rawValue, forKey: "preferred_weight_unit")
@@ -117,6 +117,17 @@ class DogStore {
         guard let dogIndex = dogs.firstIndex(where: { $0.id == dogId }),
               let medIndex = dogs[dogIndex].medications.firstIndex(where: { $0.id == medicationId }) else { return }
         dogs[dogIndex].medications[medIndex].isActive.toggle()
+    }
+    
+    func toggleMedicationDailyCompletion(dogId: UUID, medicationId: UUID, date: Date = Date()) {
+        guard let dogIndex = dogs.firstIndex(where: { $0.id == dogId }),
+              let medIndex = dogs[dogIndex].medications.firstIndex(where: { $0.id == medicationId }) else { return }
+        dogs[dogIndex].medications[medIndex].toggleCompletion(for: date)
+    }
+    
+    func deleteMedication(from dogId: UUID, medicationId: UUID) {
+        guard let dogIndex = dogs.firstIndex(where: { $0.id == dogId }) else { return }
+        dogs[dogIndex].medications.removeAll { $0.id == medicationId }
     }
     
     // MARK: - Persistence
@@ -248,9 +259,9 @@ class DogStore {
                 )
             ],
             medications: [
-                Medication(name: "Heartgard Plus", dosage: "1 chewable", frequency: "Monthly", isActive: true),
+                Medication(name: "Heartgard Plus", dosage: "1 chewable", frequency: "Monthly", isActive: true, completedDateStrings: [todayStr]),
                 Medication(name: "NexGard Flea/Tick", dosage: "1 chewable", frequency: "Monthly", isActive: true),
-                Medication(name: "Glucosamine Supplement", dosage: "2 chews", frequency: "Daily", isActive: true)
+                Medication(name: "Glucosamine Supplement", dosage: "2 chews", frequency: "Once Daily", isActive: true, completedDateStrings: [todayStr])
             ]
         )
         
@@ -325,7 +336,8 @@ class DogStore {
             ],
             medications: [
                 Medication(name: "Simparica Trio", dosage: "1 tablet", frequency: "Monthly", isActive: true),
-                Medication(name: "Apoquel", dosage: "5.4 mg (as needed)", frequency: "PRN", isActive: false)
+                Medication(name: "Skin & Coat Omega Drops", dosage: "1 dropper", frequency: "Once Daily", isActive: true, completedDateStrings: [todayStr]),
+                Medication(name: "Apoquel", dosage: "5.4 mg (as needed)", frequency: "As Needed", isActive: false)
             ]
         )
         

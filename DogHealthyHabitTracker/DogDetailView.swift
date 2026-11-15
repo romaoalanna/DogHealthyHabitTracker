@@ -27,9 +27,19 @@ struct DogDetailView: View {
     @State private var showingAddMedSheet = false
     @State private var selectedHabitForDetail: IdentifiableUUID? = nil
     
+    @State private var showingRoutineSummarySheet = false
     @State private var newMedName = ""
     @State private var newMedDosage = ""
-    @State private var newMedFrequency = "Daily"
+    @State private var newMedFrequency = "Once Daily"
+    
+    private let medicationFrequencyOptions = [
+        "Once Daily",
+        "2x a Day",
+        "3x a Day",
+        "Weekly",
+        "Monthly",
+        "As Needed"
+    ]
     
     @Environment(\.dismiss) private var dismiss
     
@@ -129,6 +139,9 @@ struct DogDetailView: View {
                 .sheet(item: $selectedHabitForDetail) { item in
                     HabitDetailSheet(dogId: dog.id, habitId: item.id, store: store)
                 }
+                .sheet(isPresented: $showingRoutineSummarySheet) {
+                    routineSummarySheet(for: dog)
+                }
                 .alert("Delete \(dog.name)?", isPresented: $showingDeleteAlert) {
                     Button("Cancel", role: .cancel) {}
                     Button("Delete", role: .destructive) {
@@ -189,37 +202,48 @@ struct DogDetailView: View {
                 Spacer()
             }
             
-            // Progress Bar for Today's Habits
-            VStack(alignment: .leading, spacing: 8) {
-                let totalSteps = dog.dailyHabits.reduce(0) { $0 + $1.targetCountPerDay }
-                let doneSteps = dog.dailyHabits.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
-                
-                HStack {
-                    Text("Today's Healthy Routine")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(DogTheme.textSecondary)
+            // Progress Bar for Today's Routine (Habits + Medications) - Tappable Header
+            Button {
+                showingRoutineSummarySheet = true
+            } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    let totalSteps = dog.todayTotalTargetSteps
+                    let doneSteps = dog.todayCompletedSteps
                     
-                    Spacer()
-                    
-                    Text("\(doneSteps) of \(totalSteps) steps done")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(dog.todayHabitProgress == 1.0 ? DogTheme.primaryGreen : DogTheme.accentOrange)
-                }
-                
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(DogTheme.subtleGray)
-                            .frame(height: 10)
+                    HStack {
+                        HStack(spacing: 6) {
+                            Text("Today's Healthy Routine")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DogTheme.textSecondary)
+                            
+                            Image(systemName: "chevron.right.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(DogTheme.primaryBlue.opacity(0.8))
+                        }
                         
-                        Capsule()
-                            .fill(dog.todayHabitProgress == 1.0 ? AnyShapeStyle(DogTheme.primaryGreen) : AnyShapeStyle(DogTheme.greenBlueGradient))
-                            .frame(width: max(0, min(geo.size.width * CGFloat(dog.todayHabitProgress), geo.size.width)), height: 10)
-                            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: dog.todayHabitProgress)
+                        Spacer()
+                        
+                        Text("\(doneSteps) of \(totalSteps) steps done")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(dog.isFullyCaredForToday && totalSteps > 0 ? DogTheme.primaryGreen : DogTheme.primaryBlue)
                     }
+                    
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(DogTheme.subtleGray)
+                                .frame(height: 10)
+                            
+                            Capsule()
+                                .fill(dog.isFullyCaredForToday && totalSteps > 0 ? AnyShapeStyle(DogTheme.primaryGreen) : AnyShapeStyle(DogTheme.greenBlueGradient))
+                                .frame(width: max(0, min(geo.size.width * CGFloat(dog.todayHabitProgress), geo.size.width)), height: 10)
+                                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: dog.todayHabitProgress)
+                        }
+                    }
+                    .frame(height: 10)
                 }
-                .frame(height: 10)
             }
+            .buttonStyle(.plain)
             .padding(.top, 4)
         }
         .padding(18)
@@ -276,8 +300,8 @@ struct DogDetailView: View {
                     .font(.caption.weight(.bold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(DogTheme.softOrange)
-                    .foregroundStyle(DogTheme.accentOrange)
+                    .background(DogTheme.softTeal)
+                    .foregroundStyle(DogTheme.tealAccent)
                     .clipShape(Capsule())
                 }
             }
@@ -289,7 +313,7 @@ struct DogDetailView: View {
                         .foregroundStyle(DogTheme.primaryGreen.opacity(0.7))
                     Text("No habits set yet")
                         .font(.headline)
-                    Text("Add daily habits like morning walks, fresh water, medication, or teeth brushing.")
+                    Text("Add daily habits like morning walks, fresh water, or teeth brushing.")
                         .font(.caption)
                         .foregroundStyle(DogTheme.textSecondary)
                         .multilineTextAlignment(.center)
@@ -300,7 +324,7 @@ struct DogDetailView: View {
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
-                            .background(DogTheme.accentOrange)
+                            .background(DogTheme.tealAccent)
                             .foregroundStyle(.white)
                             .clipShape(Capsule())
                     }
@@ -311,17 +335,17 @@ struct DogDetailView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
             } else {
                 // If all done, show celebratory card
-                if dog.todayHabitProgress == 1.0 {
+                if dog.isFullyCaredForToday {
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.title2)
                             .foregroundStyle(DogTheme.primaryGreen)
                         
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("All Habits Done Today! 🎉")
+                            Text("All Done Today! 🎉")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(DogTheme.primaryGreen)
-                            Text("\(dog.name) has completed their healthy habits for the day.")
+                            Text("\(dog.name) has completed their healthy habits and medications.")
                                 .font(.caption)
                                 .foregroundStyle(DogTheme.textSecondary)
                         }
@@ -377,10 +401,10 @@ struct DogDetailView: View {
                                         }
                                     }
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(habit.comments.isEmpty ? DogTheme.textSecondary : DogTheme.accentOrange)
+                                    .foregroundStyle(habit.comments.isEmpty ? DogTheme.textSecondary : DogTheme.purpleAccent)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
-                                    .background(habit.comments.isEmpty ? Color.clear : DogTheme.softOrange)
+                                    .background(habit.comments.isEmpty ? Color.clear : DogTheme.softPurple)
                                     .clipShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
@@ -411,8 +435,8 @@ struct DogDetailView: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(isCompleted ? DogTheme.softGreen : (count > 0 ? DogTheme.softOrange : DogTheme.subtleGray))
-                                .foregroundStyle(isCompleted ? DogTheme.primaryGreen : (count > 0 ? DogTheme.accentOrange : DogTheme.textSecondary))
+                                .background(isCompleted ? DogTheme.softGreen : (count > 0 ? DogTheme.softPurple : DogTheme.subtleGray))
+                                .foregroundStyle(isCompleted ? DogTheme.primaryGreen : (count > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary))
                                 .clipShape(Capsule())
                             } else {
                                 ZStack {
@@ -787,36 +811,110 @@ struct DogDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 } else {
                     ForEach(dog.medications) { med in
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .fill(med.isActive ? DogTheme.softGreen : DogTheme.subtleGray)
-                                    .frame(width: 40, height: 40)
-                                Image(systemName: "pills.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(med.isActive ? DogTheme.primaryGreen : Color.gray)
+                        let isCompleted = med.isCompleted(on: Date())
+                        let count = med.completedCount(on: Date())
+                        let target = med.targetCountPerDay
+                        
+                        VStack(spacing: 12) {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Circle()
+                                        .fill(med.isActive ? (isCompleted ? DogTheme.softGreen : DogTheme.softPurple) : DogTheme.subtleGray)
+                                        .frame(width: 40, height: 40)
+                                    Image(systemName: "pills.fill")
+                                        .font(.subheadline)
+                                        .foregroundStyle(med.isActive ? (isCompleted ? DogTheme.primaryGreen : DogTheme.purpleAccent) : Color.gray)
+                                }
+                                
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(med.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .strikethrough(med.isActive && isCompleted, color: DogTheme.textSecondary)
+                                            .foregroundStyle(med.isActive ? (isCompleted ? DogTheme.textSecondary : .primary) : DogTheme.textSecondary)
+                                        
+                                        if !med.isActive {
+                                            Text("Paused")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.subtleGray)
+                                                .foregroundStyle(DogTheme.textSecondary)
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    
+                                    Text("\(med.dosage) • \(med.frequency)")
+                                        .font(.caption)
+                                        .foregroundStyle(DogTheme.textSecondary)
+                                }
+                                
+                                Spacer()
+                                
+                                // Active / Inactive switch
+                                Toggle("", isOn: Binding(
+                                    get: { med.isActive },
+                                    set: { _ in store.toggleMedication(dogId: dog.id, medicationId: med.id) }
+                                ))
+                                .labelsHidden()
+                                .tint(DogTheme.primaryGreen)
                             }
                             
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(med.name)
-                                    .font(.subheadline.weight(.semibold))
-                                Text("\(med.dosage) • \(med.frequency)")
-                                    .font(.caption)
-                                    .foregroundStyle(DogTheme.textSecondary)
+                            // Today's Checkoff Row (when active)
+                            if med.isActive {
+                                Divider()
+                                
+                                HStack {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: isCompleted ? "checkmark.circle.fill" : "clock")
+                                            .font(.caption)
+                                            .foregroundStyle(isCompleted ? DogTheme.primaryGreen : DogTheme.purpleAccent)
+                                        
+                                        Text(isCompleted ? "Given today" : "Not given today")
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(isCompleted ? DogTheme.primaryGreen : DogTheme.textSecondary)
+                                    }
+                                    
+                                    Spacer()
+                                    
+                                    Button {
+                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                            store.toggleMedicationDailyCompletion(dogId: dog.id, medicationId: med.id)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if target > 1 {
+                                                Image(systemName: isCompleted ? "checkmark" : "plus")
+                                                    .font(.system(size: 11, weight: .bold))
+                                                Text("\(count)/\(target) doses")
+                                                    .font(.caption.weight(.bold))
+                                            } else {
+                                                Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                                                    .font(.caption.weight(.bold))
+                                                Text(isCompleted ? "Completed" : "Mark as Given")
+                                                    .font(.caption.weight(.bold))
+                                            }
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(isCompleted ? DogTheme.softGreen : DogTheme.softPurple)
+                                        .foregroundStyle(isCompleted ? DogTheme.primaryGreen : DogTheme.purpleAccent)
+                                        .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            
-                            Spacer()
-                            
-                            Toggle("", isOn: Binding(
-                                get: { med.isActive },
-                                set: { _ in store.toggleMedication(dogId: dog.id, medicationId: med.id) }
-                            ))
-                            .labelsHidden()
-                            .tint(DogTheme.primaryGreen)
                         }
                         .padding(14)
                         .background(DogTheme.pureWhite)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                store.deleteMedication(from: dog.id, medicationId: med.id)
+                            } label: {
+                                Label("Delete Medication", systemImage: "trash")
+                            }
+                        }
                     }
                 }
             }
@@ -908,9 +1006,14 @@ struct DogDetailView: View {
         NavigationStack {
             Form {
                 Section("Medication Info") {
-                    TextField("Name (e.g. Heartgard, Apoquel)", text: $newMedName)
-                    TextField("Dosage (e.g. 1 tablet, 5mg)", text: $newMedDosage)
-                    TextField("Frequency (e.g. Daily, Monthly)", text: $newMedFrequency)
+                    TextField("Name (e.g. Heartgard, Apoquel, Omega Oil)", text: $newMedName)
+                    TextField("Dosage (e.g. 1 tablet, 5mg, 1 pump)", text: $newMedDosage)
+                    
+                    Picker("Frequency", selection: $newMedFrequency) {
+                        ForEach(medicationFrequencyOptions, id: \.self) { freq in
+                            Text(freq).tag(freq)
+                        }
+                    }
                 }
             }
             .navigationTitle("Add Medication")
@@ -926,21 +1029,160 @@ struct DogDetailView: View {
                         let med = Medication(
                             name: newMedName.trimmingCharacters(in: .whitespaces),
                             dosage: newMedDosage.trimmingCharacters(in: .whitespaces),
-                            frequency: newMedFrequency.trimmingCharacters(in: .whitespaces),
+                            frequency: newMedFrequency,
                             isActive: true
                         )
                         store.addMedication(to: dogId, medication: med)
                         newMedName = ""
                         newMedDosage = ""
-                        newMedFrequency = "Daily"
+                        newMedFrequency = "Once Daily"
                         showingAddMedSheet = false
                     }
                     .font(.headline)
-                    .foregroundStyle(DogTheme.accentOrange)
+                    .foregroundStyle(DogTheme.tealAccent)
                     .disabled(newMedName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
+    }
+    
+    // MARK: - Routine Summary Sheet (Tappable Header Popup)
+    
+    private func routineSummarySheet(for dog: Dog) -> some View {
+        NavigationStack {
+            List {
+                // Pending items
+                Section {
+                    let pendingHabits = dog.dailyHabits.filter { !$0.isCompleted(on: Date()) }
+                    let pendingMeds = dog.activeMedications.filter { !$0.isCompleted(on: Date()) }
+                    
+                    if pendingHabits.isEmpty && pendingMeds.isEmpty {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(DogTheme.primaryGreen)
+                            Text("All habits and medications completed for today!")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(DogTheme.primaryGreen)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        ForEach(pendingHabits) { habit in
+                            HStack(spacing: 12) {
+                                Image(systemName: habit.category.iconName)
+                                    .font(.subheadline)
+                                    .foregroundStyle(habit.category.color)
+                                    .frame(width: 24)
+                                
+                                Text(habit.title)
+                                    .font(.body.weight(.medium))
+                                
+                                Spacer()
+                                
+                                let done = habit.completedCount(on: Date())
+                                let target = habit.targetCountPerDay
+                                if target > 1 {
+                                    Text("\(done)/\(target)")
+                                        .font(.caption2.weight(.bold))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(DogTheme.softPurple)
+                                        .foregroundStyle(DogTheme.purpleAccent)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                        }
+                        
+                        ForEach(pendingMeds) { med in
+                            HStack(spacing: 12) {
+                                Image(systemName: "pills.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(DogTheme.purpleAccent)
+                                    .frame(width: 24)
+                                
+                                Text(med.name)
+                                    .font(.body.weight(.medium))
+                                
+                                Spacer()
+                                
+                                Text("Medication")
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(DogTheme.softTeal)
+                                    .foregroundStyle(DogTheme.tealAccent)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                } header: {
+                    Label("Still To Do", systemImage: "clock.badge.exclamationmark")
+                        .foregroundStyle(DogTheme.coralAccent)
+                }
+                
+                // Completed items
+                Section {
+                    let completedHabits = dog.dailyHabits.filter { $0.isCompleted(on: Date()) }
+                    let completedMeds = dog.activeMedications.filter { $0.isCompleted(on: Date()) }
+                    
+                    if completedHabits.isEmpty && completedMeds.isEmpty {
+                        Text("No items completed yet today.")
+                            .font(.subheadline)
+                            .foregroundStyle(DogTheme.textSecondary)
+                    } else {
+                        ForEach(completedHabits) { habit in
+                            HStack(spacing: 12) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(DogTheme.primaryGreen)
+                                    .frame(width: 24)
+                                
+                                Text(habit.title)
+                                    .font(.body)
+                                    .strikethrough(true, color: DogTheme.textSecondary)
+                                    .foregroundStyle(DogTheme.textSecondary)
+                                
+                                Spacer()
+                            }
+                        }
+                        
+                        ForEach(completedMeds) { med in
+                            HStack(spacing: 12) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(DogTheme.primaryGreen)
+                                    .frame(width: 24)
+                                
+                                Text(med.name)
+                                    .font(.body)
+                                    .strikethrough(true, color: DogTheme.textSecondary)
+                                    .foregroundStyle(DogTheme.textSecondary)
+                                
+                                Spacer()
+                                
+                                Text("Medication")
+                                    .font(.caption2)
+                                    .foregroundStyle(DogTheme.textSecondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Label("Completed", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(DogTheme.primaryGreen)
+                }
+            }
+            .navigationTitle("Today's Routine Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        showingRoutineSummarySheet = false
+                    }
+                    .font(.headline)
+                    .foregroundStyle(DogTheme.primaryBlue)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -993,6 +1235,15 @@ struct FlowLayout: Layout {
     if let first = store.dogs.first {
         NavigationStack {
             DogDetailView(store: store, dogId: first.id)
+        }
+    }
+}
+
+#Preview("Medical Tab with Today's Meds") {
+    let store = DogStore()
+    if let first = store.dogs.first {
+        NavigationStack {
+            DogDetailView(store: store, dogId: first.id, initialTab: .medical)
         }
     }
 }

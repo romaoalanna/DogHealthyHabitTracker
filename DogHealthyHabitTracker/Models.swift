@@ -77,9 +77,9 @@ enum HabitCategory: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .walk: return DogTheme.primaryGreen
         case .nutrition: return DogTheme.primaryBlue
-        case .medication: return DogTheme.accentOrange
-        case .hygiene: return Color.teal
-        case .wellness: return Color.indigo
+        case .medication: return DogTheme.purpleAccent
+        case .hygiene: return DogTheme.tealAccent
+        case .wellness: return DogTheme.salmonPink
         }
     }
 }
@@ -170,8 +170,37 @@ struct Medication: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var name: String
     var dosage: String
-    var frequency: String
+    var frequency: String = "Once Daily"
     var isActive: Bool = true
+    var completedDateStrings: [String] = [] // format: yyyy-MM-dd
+    
+    var targetCountPerDay: Int {
+        if frequency.contains("3x") {
+            return 3
+        } else if frequency.contains("2x") {
+            return 2
+        }
+        return 1
+    }
+    
+    func completedCount(on date: Date = Date()) -> Int {
+        let key = DailyHabit.dateKey(from: date)
+        return completedDateStrings.filter { $0 == key }.count
+    }
+    
+    func isCompleted(on date: Date = Date()) -> Bool {
+        return completedCount(on: date) >= targetCountPerDay
+    }
+    
+    mutating func toggleCompletion(for date: Date = Date()) {
+        let key = DailyHabit.dateKey(from: date)
+        let current = completedCount(on: date)
+        if current >= targetCountPerDay {
+            completedDateStrings.removeAll { $0 == key }
+        } else {
+            completedDateStrings.append(key)
+        }
+    }
 }
 
 struct Dog: Identifiable, Codable, Equatable {
@@ -211,16 +240,38 @@ struct Dog: Identifiable, Codable, Equatable {
         Color(hex: avatarColorHex) ?? DogTheme.primaryGreen
     }
     
+    var activeMedications: [Medication] {
+        medications.filter { $0.isActive }
+    }
+    
     var todayHabitsCompletedCount: Int {
         dailyHabits.filter { $0.isCompleted(on: Date()) }.count
     }
     
+    var todayMedicationsCompletedCount: Int {
+        activeMedications.filter { $0.isCompleted(on: Date()) }.count
+    }
+    
+    var todayTotalTargetSteps: Int {
+        let habitSteps = dailyHabits.reduce(0) { $0 + $1.targetCountPerDay }
+        let medSteps = activeMedications.reduce(0) { $0 + $1.targetCountPerDay }
+        return habitSteps + medSteps
+    }
+    
+    var todayCompletedSteps: Int {
+        let habitDone = dailyHabits.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
+        let medDone = activeMedications.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
+        return habitDone + medDone
+    }
+    
     var todayHabitProgress: Double {
-        guard !dailyHabits.isEmpty else { return 0.0 }
-        let totalTarget = dailyHabits.reduce(0) { $0 + $1.targetCountPerDay }
-        guard totalTarget > 0 else { return 0.0 }
-        let currentCompleted = dailyHabits.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
-        return Double(currentCompleted) / Double(totalTarget)
+        guard todayTotalTargetSteps > 0 else { return 0.0 }
+        return Double(todayCompletedSteps) / Double(todayTotalTargetSteps)
+    }
+    
+    var isFullyCaredForToday: Bool {
+        guard todayTotalTargetSteps > 0 else { return true }
+        return todayCompletedSteps >= todayTotalTargetSteps
     }
     
     var latestWeight: Double {

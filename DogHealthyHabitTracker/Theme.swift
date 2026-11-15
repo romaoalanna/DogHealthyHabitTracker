@@ -15,14 +15,24 @@ enum DogTheme {
     static let darkOrange = Color(red: 0.85, green: 0.40, blue: 0.10)
     static let softOrange = Color(red: 1.00, green: 0.94, blue: 0.88)
     
+    // Richer Palette
+    static let purpleAccent = Color(red: 0.53, green: 0.33, blue: 0.82)
+    static let softPurple = Color(red: 0.94, green: 0.91, blue: 0.98)
+    static let tealAccent = Color(red: 0.00, green: 0.66, blue: 0.59)
+    static let softTeal = Color(red: 0.88, green: 0.97, blue: 0.96)
+    static let coralAccent = Color(red: 0.96, green: 0.42, blue: 0.38)
+    static let softCoral = Color(red: 0.99, green: 0.91, blue: 0.90)
+    static let amberGold = Color(red: 0.95, green: 0.70, blue: 0.10)
+    static let softAmber = Color(red: 0.99, green: 0.96, blue: 0.88)
+    
     // Gender Colors (Salmon Pink for Female)
     static let salmonPink = Color(red: 0.98, green: 0.48, blue: 0.53)
     static let softSalmonPink = Color(red: 1.00, green: 0.92, blue: 0.94)
     
     // Backgrounds & Neutrals
     static let pureWhite = Color.white
-    static let backgroundWhite = Color(uiColor: .systemGroupedBackground)
-    static let cardBackground = Color(uiColor: .secondarySystemGroupedBackground)
+    static let backgroundWhite = Color(red: 0.94, green: 0.97, blue: 0.99) // Light blue tint
+    static let cardBackground = Color.white
     static let subtleGray = Color(uiColor: .systemGray5)
     static let textSecondary = Color(uiColor: .secondaryLabel)
     

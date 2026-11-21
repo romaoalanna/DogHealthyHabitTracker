@@ -140,7 +140,7 @@ struct DogDetailView: View {
                     HabitDetailSheet(dogId: dog.id, habitId: item.id, store: store)
                 }
                 .sheet(isPresented: $showingRoutineSummarySheet) {
-                    routineSummarySheet(for: dog)
+                    RoutineSummarySheetView(store: store, dogId: dog.id)
                 }
                 .alert("Delete \(dog.name)?", isPresented: $showingDeleteAlert) {
                     Button("Cancel", role: .cancel) {}
@@ -1045,141 +1045,253 @@ struct DogDetailView: View {
             }
         }
     }
+}
+
+// MARK: - Routine Summary Sheet (Interactive Checklist Popup)
+
+struct RoutineSummarySheetView: View {
+    @Bindable var store: DogStore
+    var dogId: UUID
+    @Environment(\.dismiss) private var dismiss
     
-    // MARK: - Routine Summary Sheet (Tappable Header Popup)
+    private var dog: Dog? {
+        store.dogs.first(where: { $0.id == dogId })
+    }
     
-    private func routineSummarySheet(for dog: Dog) -> some View {
+    var body: some View {
         NavigationStack {
-            List {
-                // Pending items
-                Section {
-                    let pendingHabits = dog.dailyHabits.filter { !$0.isCompleted(on: Date()) }
-                    let pendingMeds = dog.activeMedications.filter { !$0.isCompleted(on: Date()) }
-                    
-                    if pendingHabits.isEmpty && pendingMeds.isEmpty {
-                        HStack(spacing: 10) {
-                            Image(systemName: "checkmark.seal.fill")
-                                .foregroundStyle(DogTheme.primaryGreen)
-                            Text("All habits and medications completed for today!")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(DogTheme.primaryGreen)
-                        }
-                        .padding(.vertical, 4)
-                    } else {
-                        ForEach(pendingHabits) { habit in
-                            HStack(spacing: 12) {
-                                Image(systemName: habit.category.iconName)
-                                    .font(.subheadline)
-                                    .foregroundStyle(habit.category.color)
-                                    .frame(width: 24)
-                                
-                                Text(habit.title)
-                                    .font(.body.weight(.medium))
-                                
-                                Spacer()
-                                
+            if let dog = dog {
+                List {
+                    // Pending items ("Still To Do")
+                    Section {
+                        let pendingHabits = dog.dailyHabits.filter { !$0.isCompleted(on: Date()) }
+                        let pendingMeds = dog.activeMedications.filter { !$0.isCompleted(on: Date()) }
+                        
+                        if pendingHabits.isEmpty && pendingMeds.isEmpty {
+                            HStack(spacing: 10) {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .foregroundStyle(DogTheme.primaryGreen)
+                                Text("All habits and medications completed for today!")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(DogTheme.primaryGreen)
+                            }
+                            .padding(.vertical, 4)
+                        } else {
+                            ForEach(pendingHabits) { habit in
                                 let done = habit.completedCount(on: Date())
                                 let target = habit.targetCountPerDay
-                                if target > 1 {
-                                    Text("\(done)/\(target)")
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(DogTheme.softPurple)
-                                        .foregroundStyle(DogTheme.purpleAccent)
-                                        .clipShape(Capsule())
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleHabit(dogId: dog.id, habitId: habit.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: habit.category.iconName)
+                                            .font(.subheadline)
+                                            .foregroundStyle(habit.category.color)
+                                            .frame(width: 24)
+                                        
+                                        Text(habit.title)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        
+                                        Spacer()
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(done > 0 ? DogTheme.softPurple : DogTheme.subtleGray)
+                                                .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: done > 0 ? "circle.inset.filled" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary.opacity(0.6))
+                                    }
+                                    .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
+                            }
+                            
+                            ForEach(pendingMeds) { med in
+                                let done = med.completedCount(on: Date())
+                                let target = med.targetCountPerDay
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleMedicationDailyCompletion(dogId: dog.id, medicationId: med.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "pills.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(DogTheme.purpleAccent)
+                                            .frame(width: 24)
+                                        
+                                        Text(med.name)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        
+                                        Spacer()
+                                        
+                                        Text("Medication")
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(DogTheme.softTeal)
+                                            .foregroundStyle(DogTheme.tealAccent)
+                                            .clipShape(Capsule())
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(done > 0 ? DogTheme.softPurple : DogTheme.subtleGray)
+                                                .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: done > 0 ? "circle.inset.filled" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary.opacity(0.6))
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
-                        
-                        ForEach(pendingMeds) { med in
-                            HStack(spacing: 12) {
-                                Image(systemName: "pills.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(DogTheme.purpleAccent)
-                                    .frame(width: 24)
-                                
-                                Text(med.name)
-                                    .font(.body.weight(.medium))
-                                
-                                Spacer()
-                                
-                                Text("Medication")
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(DogTheme.softTeal)
-                                    .foregroundStyle(DogTheme.tealAccent)
-                                    .clipShape(Capsule())
-                            }
-                        }
-                    }
-                } header: {
-                    Label("Still To Do", systemImage: "clock.badge.exclamationmark")
-                        .foregroundStyle(DogTheme.coralAccent)
-                }
-                
-                // Completed items
-                Section {
-                    let completedHabits = dog.dailyHabits.filter { $0.isCompleted(on: Date()) }
-                    let completedMeds = dog.activeMedications.filter { $0.isCompleted(on: Date()) }
-                    
-                    if completedHabits.isEmpty && completedMeds.isEmpty {
-                        Text("No items completed yet today.")
-                            .font(.subheadline)
+                    } header: {
+                        Label("Still To Do", systemImage: "clock.badge.exclamationmark")
+                            .foregroundStyle(DogTheme.coralAccent)
+                    } footer: {
+                        Text("Tap any item to check it off or record progress.")
+                            .font(.caption2)
                             .foregroundStyle(DogTheme.textSecondary)
-                    } else {
-                        ForEach(completedHabits) { habit in
-                            HStack(spacing: 12) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(DogTheme.primaryGreen)
-                                    .frame(width: 24)
-                                
-                                Text(habit.title)
-                                    .font(.body)
-                                    .strikethrough(true, color: DogTheme.textSecondary)
-                                    .foregroundStyle(DogTheme.textSecondary)
-                                
-                                Spacer()
-                            }
-                        }
+                    }
+                    
+                    // Completed items
+                    Section {
+                        let completedHabits = dog.dailyHabits.filter { $0.isCompleted(on: Date()) }
+                        let completedMeds = dog.activeMedications.filter { $0.isCompleted(on: Date()) }
                         
-                        ForEach(completedMeds) { med in
-                            HStack(spacing: 12) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(DogTheme.primaryGreen)
-                                    .frame(width: 24)
+                        if completedHabits.isEmpty && completedMeds.isEmpty {
+                            Text("No items completed yet today.")
+                                .font(.subheadline)
+                                .foregroundStyle(DogTheme.textSecondary)
+                        } else {
+                            ForEach(completedHabits) { habit in
+                                let done = habit.completedCount(on: Date())
+                                let target = habit.targetCountPerDay
                                 
-                                Text(med.name)
-                                    .font(.body)
-                                    .strikethrough(true, color: DogTheme.textSecondary)
-                                    .foregroundStyle(DogTheme.textSecondary)
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleHabit(dogId: dog.id, habitId: habit.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: habit.category.iconName)
+                                            .font(.subheadline)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                            .frame(width: 24)
+                                        
+                                        Text(habit.title)
+                                            .font(.body)
+                                            .strikethrough(true, color: DogTheme.textSecondary)
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        
+                                        Spacer()
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.softGreen)
+                                                .foregroundStyle(DogTheme.primaryGreen)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            
+                            ForEach(completedMeds) { med in
+                                let done = med.completedCount(on: Date())
+                                let target = med.targetCountPerDay
                                 
-                                Spacer()
-                                
-                                Text("Medication")
-                                    .font(.caption2)
-                                    .foregroundStyle(DogTheme.textSecondary)
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleMedicationDailyCompletion(dogId: dog.id, medicationId: med.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "pills.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                            .frame(width: 24)
+                                        
+                                        Text(med.name)
+                                            .font(.body)
+                                            .strikethrough(true, color: DogTheme.textSecondary)
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        
+                                        Spacer()
+                                        
+                                        Text("Medication")
+                                            .font(.caption2)
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.softGreen)
+                                                .foregroundStyle(DogTheme.primaryGreen)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
+                    } header: {
+                        Label("Completed", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(DogTheme.primaryGreen)
+                    } footer: {
+                        Text("Tap any completed item to undo or change count.")
+                            .font(.caption2)
+                            .foregroundStyle(DogTheme.textSecondary)
                     }
-                } header: {
-                    Label("Completed", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(DogTheme.primaryGreen)
                 }
+            } else {
+                ContentUnavailableView("Dog Not Found", systemImage: "pawprint.fill")
             }
-            .navigationTitle("Today's Routine Details")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        showingRoutineSummarySheet = false
-                    }
-                    .font(.headline)
-                    .foregroundStyle(DogTheme.primaryBlue)
+        }
+        .navigationTitle("Today's Routine Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") {
+                    dismiss()
                 }
+                .font(.headline)
+                .foregroundStyle(DogTheme.primaryBlue)
             }
         }
         .presentationDetents([.medium, .large])
@@ -1254,5 +1366,12 @@ struct FlowLayout: Layout {
         NavigationStack {
             DogDetailView(store: store, dogId: first.id, initialTab: .health)
         }
+    }
+}
+
+#Preview("Routine Summary Details Popup") {
+    let store = DogStore()
+    if let first = store.dogs.first {
+        RoutineSummarySheetView(store: store, dogId: first.id)
     }
 }

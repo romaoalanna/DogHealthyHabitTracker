@@ -307,7 +307,9 @@ struct AddDogView: View {
                     TextField("Microchip Number (optional)", text: $microchipId)
                         .autocorrectionDisabled()
                     
-                    TextField("Known Allergies (comma separated)", text: $allergiesString)
+                    if !isEditing {
+                        TextField("Known Allergies (comma separated)", text: $allergiesString)
+                    }
                 }
             }
             .navigationTitle(isEditing ? "Edit Dog" : "Add New Dog")
@@ -408,7 +410,8 @@ struct AddDogView: View {
             dog.avatarColorHex = selectedColorHex
             dog.photoData = selectedPhotoData
             dog.microchipId = microchipId
-            dog.allergies = allergies
+            // Preserve existing allergies when editing dog profile
+            dog.allergies = dogToEdit?.allergies ?? allergies
         }
         
         onSave(dog)

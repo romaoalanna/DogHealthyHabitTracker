@@ -25,6 +25,8 @@ struct DogDetailView: View {
     @State private var showingEditDogSheet = false
     @State private var showingDeleteAlert = false
     @State private var showingAddMedSheet = false
+    @State private var showingAddAllergyAlert = false
+    @State private var newAllergyName = ""
     @State private var selectedHabitForDetail: IdentifiableUUID? = nil
     
     @State private var showingRoutineSummarySheet = false
@@ -96,7 +98,7 @@ struct DogDetailView: View {
                             Button {
                                 showingEditDogSheet = true
                             } label: {
-                                Label("Edit Profile", systemImage: "pencil")
+                                Label("Edit Dog", systemImage: "pencil")
                             }
                             
                             Divider()
@@ -150,6 +152,21 @@ struct DogDetailView: View {
                     }
                 } message: {
                     Text("Are you sure you want to remove \(dog.name) and all recorded health history?")
+                }
+                .alert("Add Allergy / Sensitivity", isPresented: $showingAddAllergyAlert) {
+                    TextField("e.g. Chicken, Beef, Grass pollen", text: $newAllergyName)
+                    Button("Cancel", role: .cancel) {
+                        newAllergyName = ""
+                    }
+                    Button("Add") {
+                        let trimmed = newAllergyName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            store.addAllergy(to: dog.id, allergy: trimmed)
+                        }
+                        newAllergyName = ""
+                    }
+                } message: {
+                    Text("Enter an allergy, sensitivity, or food intolerance for \(dog.name).")
                 }
             } else {
                 ContentUnavailableView("Dog Not Found", systemImage: "pawprint.fill")
@@ -242,38 +259,62 @@ struct DogDetailView: View {
                     }
                     .frame(height: 10)
                 }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(DogTheme.softBlue.opacity(0.35))
+                )
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
         }
         .padding(18)
-        .background(DogTheme.pureWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(DogTheme.pureWhite)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(DogTheme.primaryBlue.opacity(0.08), lineWidth: 1)
+                )
+        )
+        .shadow(color: DogTheme.primaryBlue.opacity(0.06), radius: 10, x: 0, y: 4)
     }
     
     // MARK: - Tab Picker
     
     private var tabPicker: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             ForEach(DetailTab.allCases) { tab in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                         selectedTab = tab
                     }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: tab.icon)
-                            .font(.subheadline)
+                            .font(.system(size: 13, weight: .semibold))
                         Text(tab.rawValue)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(selectedTab == tab ? .bold : .medium))
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(selectedTab == tab ? DogTheme.primaryBlue : DogTheme.pureWhite)
+                    .background(
+                        Group {
+                            if selectedTab == tab {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(DogTheme.primaryBlue)
+                                    .shadow(color: DogTheme.primaryBlue.opacity(0.3), radius: 6, x: 0, y: 3)
+                            } else {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(DogTheme.pureWhite)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(Color.black.opacity(0.04), lineWidth: 1)
+                                    )
+                            }
+                        }
+                    )
                     .foregroundStyle(selectedTab == tab ? .white : DogTheme.textSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: Color.black.opacity(selectedTab == tab ? 0.08 : 0.02), radius: 4, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
             }
@@ -356,36 +397,62 @@ struct DogDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
                 
-                ForEach(dog.dailyHabits) { habit in
+                // List of habits sorted: active habits first, completed habits move to the bottom
+                let habits = dog.sortedDailyHabits(for: Date())
+                ForEach(habits) { habit in
                     let isCompleted = habit.isCompleted(on: Date())
                     let count = habit.completedCount(on: Date())
                     let target = habit.targetCountPerDay
                     
                     HStack(spacing: 14) {
-                        // Category Icon
+                        // Category Icon with subtle gradient badge
                         ZStack {
                             Circle()
-                                .fill(habit.category.color.opacity(0.15))
-                                .frame(width: 44, height: 44)
-                            Image(systemName: habit.category.iconName)
-                                .font(.headline)
-                                .foregroundStyle(habit.category.color)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            isCompleted ? DogTheme.primaryGreen.opacity(0.18) : habit.category.color.opacity(0.18),
+                                            isCompleted ? DogTheme.primaryGreen.opacity(0.08) : habit.category.color.opacity(0.06)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 46, height: 46)
+                            Image(systemName: isCompleted ? "checkmark" : habit.category.iconName)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(isCompleted ? DogTheme.primaryGreen : habit.category.color)
                         }
                         
                         // Habit Info
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(habit.title)
-                                .font(.subheadline.weight(.semibold))
-                                .strikethrough(isCompleted, color: DogTheme.textSecondary)
-                                .foregroundStyle(isCompleted ? DogTheme.textSecondary : .primary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(habit.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .strikethrough(isCompleted, color: DogTheme.textSecondary)
+                                    .foregroundStyle(isCompleted ? DogTheme.textSecondary : .primary)
+                                
+                                if isCompleted {
+                                    Text("Done")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(DogTheme.primaryGreen)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(DogTheme.softGreen)
+                                        .clipShape(Capsule())
+                                }
+                            }
                             
                             HStack(spacing: 6) {
+                                // Category Pill
                                 Text(habit.category.rawValue)
-                                    .font(.caption2)
-                                    .foregroundStyle(DogTheme.textSecondary)
-                                Text("•")
-                                    .font(.caption2)
-                                    .foregroundStyle(DogTheme.textSecondary)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(habit.category.color)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(habit.category.color.opacity(0.12))
+                                    .clipShape(Capsule())
+                                
                                 Text(habit.targetFrequency)
                                     .font(.caption2)
                                     .foregroundStyle(DogTheme.textSecondary)
@@ -394,7 +461,7 @@ struct DogDetailView: View {
                                 Button {
                                     selectedHabitForDetail = IdentifiableUUID(id: habit.id)
                                 } label: {
-                                    HStack(spacing: 2) {
+                                    HStack(spacing: 3) {
                                         Image(systemName: habit.comments.isEmpty ? "bubble.left" : "bubble.left.fill")
                                         if !habit.comments.isEmpty {
                                             Text("\(habit.comments.count)")
@@ -402,9 +469,9 @@ struct DogDetailView: View {
                                     }
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(habit.comments.isEmpty ? DogTheme.textSecondary : DogTheme.purpleAccent)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(habit.comments.isEmpty ? Color.clear : DogTheme.softPurple)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(habit.comments.isEmpty ? DogTheme.subtleGray.opacity(0.6) : DogTheme.softPurple)
                                     .clipShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
@@ -422,7 +489,7 @@ struct DogDetailView: View {
                         
                         // Checkbox / Multi-step Completion Button
                         Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) {
                                 store.toggleHabit(dogId: dog.id, habitId: habit.id)
                             }
                         } label: {
@@ -459,9 +526,16 @@ struct DogDetailView: View {
                         .buttonStyle(.plain)
                     }
                     .padding(14)
-                    .background(DogTheme.pureWhite)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .shadow(color: Color.black.opacity(0.02), radius: 4, x: 0, y: 1)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(DogTheme.pureWhite)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(isCompleted ? DogTheme.primaryGreen.opacity(0.25) : Color.black.opacity(0.04), lineWidth: 1)
+                            )
+                    )
+                    .shadow(color: Color.black.opacity(isCompleted ? 0.015 : 0.035), radius: 6, x: 0, y: 2)
+                    .opacity(isCompleted ? 0.85 : 1.0)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         selectedHabitForDetail = IdentifiableUUID(id: habit.id)
@@ -594,8 +668,15 @@ struct DogDetailView: View {
                                 .foregroundStyle(DogTheme.textSecondary)
                         }
                         .padding(14)
-                        .background(DogTheme.pureWhite)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(DogTheme.pureWhite)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .stroke(Color.black.opacity(0.04), lineWidth: 1)
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.02), radius: 4, x: 0, y: 1)
                         .contextMenu {
                             Button(role: .destructive) {
                                 store.deleteWeightLog(from: dog.id, logId: log.id)
@@ -747,10 +828,31 @@ struct DogDetailView: View {
                 
                 Divider()
                 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Allergies / Sensitivities")
-                        .font(.caption)
-                        .foregroundStyle(DogTheme.textSecondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Allergies / Sensitivities")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DogTheme.textSecondary)
+                        
+                        Spacer()
+                        
+                        Button {
+                            newAllergyName = ""
+                            showingAddAllergyAlert = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus.circle.fill")
+                                Text("Add Allergy")
+                            }
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(DogTheme.softOrange)
+                            .foregroundStyle(DogTheme.accentOrange)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     
                     if dog.allergies.isEmpty {
                         Text("No known allergies reported.")
@@ -759,11 +861,23 @@ struct DogDetailView: View {
                     } else {
                         FlowLayout(spacing: 8) {
                             ForEach(dog.allergies, id: \.self) { allergy in
-                                HStack(spacing: 4) {
+                                HStack(spacing: 6) {
                                     Image(systemName: "exclamationmark.triangle.fill")
                                         .font(.caption2)
                                     Text(allergy)
                                         .font(.caption.weight(.medium))
+                                    
+                                    Button {
+                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                            store.deleteAllergy(from: dog.id, allergy: allergy)
+                                        }
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(DogTheme.accentOrange.opacity(0.8))
+                                            .padding(2)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
@@ -776,8 +890,15 @@ struct DogDetailView: View {
                 }
             }
             .padding(16)
-            .background(DogTheme.pureWhite)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(DogTheme.pureWhite)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color.black.opacity(0.04), lineWidth: 1)
+                    )
+            )
+            .shadow(color: Color.black.opacity(0.025), radius: 6, x: 0, y: 2)
             
             // Medications
             VStack(spacing: 12) {
@@ -906,8 +1027,15 @@ struct DogDetailView: View {
                             }
                         }
                         .padding(14)
-                        .background(DogTheme.pureWhite)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(DogTheme.pureWhite)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .stroke(med.isActive && isCompleted ? DogTheme.primaryGreen.opacity(0.2) : Color.black.opacity(0.04), lineWidth: 1)
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.025), radius: 6, x: 0, y: 2)
                         .contextMenu {
                             Button(role: .destructive) {
                                 store.deleteMedication(from: dog.id, medicationId: med.id)
@@ -1340,6 +1468,22 @@ struct FlowLayout: Layout {
             x += size.width + spacing
         }
     }
+}
+
+#Preview("Habits Tab - Bottom Completed Sorting") {
+    let store = DogStore()
+    if let first = store.dogs.first {
+        // Mark first habit as completed to preview bottom sorting
+        let _ = {
+            if let habit = first.dailyHabits.first {
+                store.toggleHabit(dogId: first.id, habitId: habit.id)
+            }
+        }()
+        return NavigationStack {
+            DogDetailView(store: store, dogId: first.id)
+        }
+    }
+    return Text("No Dog")
 }
 
 #Preview("Habits Tab") {

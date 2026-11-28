@@ -161,9 +161,15 @@ struct DogListView: View {
             }
         }
         .padding(18)
-        .background(DogTheme.pureWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 4)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(DogTheme.pureWhite)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(DogTheme.primaryGreen.opacity(0.12), lineWidth: 1)
+                )
+        )
+        .shadow(color: DogTheme.primaryGreen.opacity(0.06), radius: 10, x: 0, y: 4)
     }
     
     // MARK: - Dog Card
@@ -262,7 +268,7 @@ struct DogListView: View {
                     
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(dog.dailyHabits) { habit in
+                            ForEach(dog.sortedDailyHabits(for: Date())) { habit in
                                 let isDone = habit.isCompleted(on: Date())
                                 let count = habit.completedCount(on: Date())
                                 let target = habit.targetCountPerDay
@@ -347,9 +353,15 @@ struct DogListView: View {
             }
         }
         .padding(16)
-        .background(DogTheme.pureWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(DogTheme.pureWhite)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(dog.isFullyCaredForToday ? DogTheme.primaryGreen.opacity(0.18) : Color.black.opacity(0.04), lineWidth: 1)
+                )
+        )
+        .shadow(color: dog.isFullyCaredForToday ? DogTheme.primaryGreen.opacity(0.06) : Color.black.opacity(0.035), radius: 8, x: 0, y: 3)
     }
     
     // MARK: - Empty State View

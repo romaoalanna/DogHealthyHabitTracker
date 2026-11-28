@@ -130,6 +130,21 @@ class DogStore {
         dogs[dogIndex].medications.removeAll { $0.id == medicationId }
     }
     
+    // MARK: - Allergies
+    
+    func addAllergy(to dogId: UUID, allergy: String) {
+        let trimmed = allergy.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let index = dogs.firstIndex(where: { $0.id == dogId }) else { return }
+        if !dogs[index].allergies.contains(where: { $0.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
+            dogs[index].allergies.append(trimmed)
+        }
+    }
+    
+    func deleteAllergy(from dogId: UUID, allergy: String) {
+        guard let index = dogs.firstIndex(where: { $0.id == dogId }) else { return }
+        dogs[index].allergies.removeAll { $0 == allergy }
+    }
+    
     // MARK: - Persistence
     
     private func fileURL() -> URL {

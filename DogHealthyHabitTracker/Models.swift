@@ -274,6 +274,18 @@ struct Dog: Identifiable, Codable, Equatable {
         return todayCompletedSteps >= todayTotalTargetSteps
     }
     
+    /// Habits sorted so that completed habits for the given date appear at the bottom
+    func sortedDailyHabits(for date: Date = Date()) -> [DailyHabit] {
+        dailyHabits.sorted { h1, h2 in
+            let c1 = h1.isCompleted(on: date)
+            let c2 = h2.isCompleted(on: date)
+            if c1 != c2 {
+                return !c1 && c2 // uncompleted first, completed at the bottom
+            }
+            return false // preserve relative order
+        }
+    }
+    
     var latestWeight: Double {
         if let latest = weightLogs.sorted(by: { $0.date > $1.date }).first {
             return latest.weight

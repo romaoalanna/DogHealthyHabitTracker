@@ -113,6 +113,12 @@ class DogStore {
         dogs[index].medications.append(medication)
     }
     
+    func updateMedication(for dogId: UUID, medication: Medication) {
+        guard let dogIndex = dogs.firstIndex(where: { $0.id == dogId }),
+              let medIndex = dogs[dogIndex].medications.firstIndex(where: { $0.id == medication.id }) else { return }
+        dogs[dogIndex].medications[medIndex] = medication
+    }
+    
     func toggleMedication(dogId: UUID, medicationId: UUID) {
         guard let dogIndex = dogs.firstIndex(where: { $0.id == dogId }),
               let medIndex = dogs[dogIndex].medications.firstIndex(where: { $0.id == medicationId }) else { return }
@@ -274,9 +280,30 @@ class DogStore {
                 )
             ],
             medications: [
-                Medication(name: "Heartgard Plus", dosage: "1 chewable", frequency: "Monthly", isActive: true, completedDateStrings: [todayStr]),
-                Medication(name: "NexGard Flea/Tick", dosage: "1 chewable", frequency: "Monthly", isActive: true),
-                Medication(name: "Glucosamine Supplement", dosage: "2 chews", frequency: "Once Daily", isActive: true, completedDateStrings: [todayStr])
+                Medication(
+                    name: "Heartgard Plus",
+                    dosage: "1 chewable",
+                    frequency: "Monthly",
+                    isActive: true,
+                    lastGivenDate: calendar.date(byAdding: .day, value: -12, to: Date())
+                ),
+                Medication(
+                    name: "NexGard Flea/Tick",
+                    dosage: "1 chewable",
+                    frequency: "Monthly",
+                    isActive: true,
+                    lastGivenDate: calendar.date(byAdding: .month, value: -1, to: Date()),
+                    nextDueDate: calendar.startOfDay(for: Date())
+                ),
+                Medication(
+                    name: "Glucosamine Supplement",
+                    dosage: "2 chews",
+                    frequency: "Once Daily",
+                    isActive: true,
+                    completedDateStrings: [todayStr],
+                    givenDates: [calendar.date(byAdding: .hour, value: -2, to: Date()) ?? Date()],
+                    lastGivenDate: calendar.date(byAdding: .hour, value: -2, to: Date()) ?? Date()
+                )
             ]
         )
         
@@ -350,9 +377,30 @@ class DogStore {
                 )
             ],
             medications: [
-                Medication(name: "Simparica Trio", dosage: "1 tablet", frequency: "Monthly", isActive: true),
-                Medication(name: "Skin & Coat Omega Drops", dosage: "1 dropper", frequency: "Once Daily", isActive: true, completedDateStrings: [todayStr]),
-                Medication(name: "Apoquel", dosage: "5.4 mg (as needed)", frequency: "As Needed", isActive: false)
+                Medication(
+                    name: "Simparica Trio",
+                    dosage: "1 tablet",
+                    frequency: "Monthly",
+                    isActive: true,
+                    lastGivenDate: calendar.date(byAdding: .day, value: -33, to: Date()),
+                    nextDueDate: calendar.date(byAdding: .day, value: -2, to: calendar.startOfDay(for: Date()))
+                ),
+                Medication(
+                    name: "Skin & Coat Omega Drops",
+                    dosage: "1 dropper",
+                    frequency: "Once Daily",
+                    isActive: true,
+                    completedDateStrings: [todayStr],
+                    givenDates: [calendar.date(byAdding: .hour, value: -1, to: Date()) ?? Date()],
+                    lastGivenDate: calendar.date(byAdding: .hour, value: -1, to: Date()) ?? Date()
+                ),
+                Medication(
+                    name: "Apoquel",
+                    dosage: "5.4 mg (as needed)",
+                    frequency: "As Needed",
+                    isActive: true,
+                    lastGivenDate: calendar.date(byAdding: .day, value: -5, to: Date())
+                )
             ]
         )
         

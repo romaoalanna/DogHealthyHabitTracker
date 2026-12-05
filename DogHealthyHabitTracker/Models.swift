@@ -115,6 +115,13 @@ struct DailyHabit: Identifiable, Codable, Equatable {
         return formatter.string(from: date)
     }
     
+    static func date(from key: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.date(from: key)
+    }
+    
     func completedCount(on date: Date = Date()) -> Int {
         let key = DailyHabit.dateKey(from: date)
         return completedDateStrings.filter { $0 == key }.count
@@ -173,14 +180,117 @@ struct Medication: Identifiable, Codable, Equatable {
     var frequency: String = "Once Daily"
     var isActive: Bool = true
     var completedDateStrings: [String] = [] // format: yyyy-MM-dd
+    var givenDates: [Date] = []
+    var lastGivenDate: Date? = nil
+    var nextDueDate: Date? = nil
     
-    var targetCountPerDay: Int {
+    enum CodingKeys: String, CodingKey {
+        case id, name, dosage, frequency, isActive, completedDateStrings, givenDates, lastGivenDate, nextDueDate
+    }
+    
+    init(
+        id: UUID = UUID(),
+        name: String,
+        dosage: String,
+        frequency: String = "Once Daily",
+        isActive: Bool = true,
+        completedDateStrings: [String] = [],
+        givenDates: [Date] = [],
+        lastGivenDate: Date? = nil,
+        nextDueDate: Date? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.dosage = dosage
+        self.frequency = frequency
+        self.isActive = isActive
+        self.completedDateStrings = completedDateStrings
+        
+        var resolvedGivenDates = givenDates
+        var resolvedLastGiven = lastGivenDate ?? resolvedGivenDates.max()
+        if resolvedLastGiven == nil,
+           let latestKey = completedDateStrings.sorted().last,
+           let parsedDate = DailyHabit.date(from: latestKey) {
+            resolvedLastGiven = parsedDate
+        }
+        if let last = resolvedLastGiven, resolvedGivenDates.isEmpty {
+            resolvedGivenDates = [last]
+        }
+        
+        self.givenDates = resolvedGivenDates
+        self.lastGivenDate = resolvedLastGiven
+        
+        let targetPerDay = Medication.targetCount(for: frequency)
+        if let explicitNext = nextDueDate {
+            self.nextDueDate = explicitNext
+        } else if frequency == "As Needed" {
+            self.nextDueDate = nil
+        } else if let last = resolvedLastGiven {
+            let todayKey = DailyHabit.dateKey(from: last)
+            let countOnLast = completedDateStrings.filter { $0 == todayKey }.count
+            if targetPerDay > 1 && Calendar.current.isDateInToday(last) && countOnLast < targetPerDay {
+                self.nextDueDate = Calendar.current.startOfDay(for: last)
+            } else {
+                self.nextDueDate = Medication.calculateNextDueDate(from: last, frequency: frequency)
+            }
+        } else {
+            self.nextDueDate = Calendar.current.startOfDay(for: Date())
+        }
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        let name = try container.decode(String.self, forKey: .name)
+        let dosage = try container.decodeIfPresent(String.self, forKey: .dosage) ?? ""
+        let frequency = try container.decodeIfPresent(String.self, forKey: .frequency) ?? "Once Daily"
+        let isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive) ?? true
+        let completedDateStrings = try container.decodeIfPresent([String].self, forKey: .completedDateStrings) ?? []
+        let givenDates = try container.decodeIfPresent([Date].self, forKey: .givenDates) ?? []
+        let lastGivenDate = try container.decodeIfPresent(Date.self, forKey: .lastGivenDate)
+        let nextDueDate = try container.decodeIfPresent(Date.self, forKey: .nextDueDate)
+        
+        self.init(
+            id: id,
+            name: name,
+            dosage: dosage,
+            frequency: frequency,
+            isActive: isActive,
+            completedDateStrings: completedDateStrings,
+            givenDates: givenDates,
+            lastGivenDate: lastGivenDate,
+            nextDueDate: nextDueDate
+        )
+    }
+    
+    static func targetCount(for frequency: String) -> Int {
         if frequency.contains("3x") {
             return 3
         } else if frequency.contains("2x") {
             return 2
         }
         return 1
+    }
+    
+    static func calculateNextDueDate(from date: Date, frequency: String) -> Date? {
+        let calendar = Calendar.current
+        let baseDay = calendar.startOfDay(for: date)
+        switch frequency {
+        case "Once Daily", "2x a Day", "3x a Day":
+            return calendar.date(byAdding: .day, value: 1, to: baseDay)
+        case "Weekly":
+            return calendar.date(byAdding: .day, value: 7, to: baseDay)
+        case "Monthly":
+            return calendar.date(byAdding: .month, value: 1, to: baseDay)
+        case "As Needed":
+            return nil
+        default:
+            return calendar.date(byAdding: .day, value: 1, to: baseDay)
+        }
+    }
+    
+    var targetCountPerDay: Int {
+        Medication.targetCount(for: frequency)
     }
     
     func completedCount(on date: Date = Date()) -> Int {
@@ -192,13 +302,116 @@ struct Medication: Identifiable, Codable, Equatable {
         return completedCount(on: date) >= targetCountPerDay
     }
     
+    /// Returns true if this active medication is due on or before the given date.
+    func isDue(on date: Date = Date()) -> Bool {
+        guard isActive else { return false }
+        let calendar = Calendar.current
+        let checkDay = calendar.startOfDay(for: date)
+        
+        if let due = nextDueDate {
+            return calendar.startOfDay(for: due) <= checkDay
+        }
+        if frequency == "As Needed" {
+            return false
+        }
+        if let last = lastGivenDate,
+           let computedNext = Medication.calculateNextDueDate(from: last, frequency: frequency) {
+            return calendar.startOfDay(for: computedNext) <= checkDay
+        }
+        return true
+    }
+    
+    /// Returns true if this medication should appear in Today's Healthy Routine (either due now or completed earlier today).
+    func isIncludedInRoutine(on date: Date = Date()) -> Bool {
+        guard isActive else { return false }
+        if isDue(on: date) {
+            return true
+        }
+        if frequency != "As Needed" && completedCount(on: date) > 0 {
+            return true
+        }
+        return false
+    }
+    
     mutating func toggleCompletion(for date: Date = Date()) {
+        let calendar = Calendar.current
         let key = DailyHabit.dateKey(from: date)
         let current = completedCount(on: date)
+        
         if current >= targetCountPerDay {
+            // Undo doses recorded on this day
             completedDateStrings.removeAll { $0 == key }
+            givenDates.removeAll { calendar.isDate($0, inSameDayAs: date) }
+            lastGivenDate = givenDates.max()
+            
+            if frequency == "As Needed" {
+                nextDueDate = nil
+            } else if let prev = lastGivenDate,
+                      let candidate = Medication.calculateNextDueDate(from: prev, frequency: frequency) {
+                let todayStart = calendar.startOfDay(for: date)
+                nextDueDate = calendar.startOfDay(for: candidate) > todayStart ? todayStart : candidate
+            } else {
+                nextDueDate = calendar.startOfDay(for: date)
+            }
         } else {
+            // Record a dose given now
             completedDateStrings.append(key)
+            givenDates.append(date)
+            lastGivenDate = givenDates.max() ?? date
+            
+            if frequency == "As Needed" {
+                nextDueDate = nil
+            } else if completedCount(on: date) >= targetCountPerDay {
+                nextDueDate = Medication.calculateNextDueDate(from: date, frequency: frequency)
+            } else {
+                nextDueDate = calendar.startOfDay(for: date)
+            }
+        }
+    }
+    
+    var lastGivenDisplayString: String {
+        guard let last = lastGivenDate else {
+            return "Not given yet"
+        }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(last) {
+            return "Today, \(last.formatted(date: .omitted, time: .shortened))"
+        } else if calendar.isDateInYesterday(last) {
+            return "Yesterday, \(last.formatted(date: .omitted, time: .shortened))"
+        } else {
+            return last.formatted(date: .abbreviated, time: .shortened)
+        }
+    }
+    
+    func nextDueStatus(relativeTo referenceDate: Date = Date()) -> (label: String, isOverdue: Bool, isDueToday: Bool) {
+        if !isActive {
+            return ("Paused", false, false)
+        }
+        if frequency == "As Needed" && nextDueDate == nil {
+            return ("As needed", false, false)
+        }
+        guard let due = nextDueDate else {
+            return ("Due today", false, true)
+        }
+        let calendar = Calendar.current
+        let refDay = calendar.startOfDay(for: referenceDate)
+        let dueDay = calendar.startOfDay(for: due)
+        let daysDiff = calendar.dateComponents([.day], from: refDay, to: dueDay).day ?? 0
+        
+        if daysDiff < 0 {
+            return ("Overdue • \(due.formatted(date: .abbreviated, time: .omitted))", true, true)
+        } else if daysDiff == 0 {
+            let count = completedCount(on: referenceDate)
+            if targetCountPerDay > 1 && count > 0 && count < targetCountPerDay {
+                return ("Later today (\(count)/\(targetCountPerDay))", false, true)
+            }
+            return ("Due today", false, true)
+        } else if daysDiff == 1 {
+            return ("Tomorrow", false, false)
+        } else if daysDiff <= 14 {
+            return ("\(due.formatted(date: .abbreviated, time: .omitted)) (in \(daysDiff)d)", false, false)
+        } else {
+            return (due.formatted(date: .abbreviated, time: .omitted), false, false)
         }
     }
 }
@@ -244,23 +457,38 @@ struct Dog: Identifiable, Codable, Equatable {
         medications.filter { $0.isActive }
     }
     
+    /// Medications that are due today (or already completed earlier today) and belong in today's routine.
+    var dueMedicationsForToday: [Medication] {
+        let today = Date()
+        return medications
+            .filter { $0.isIncludedInRoutine(on: today) }
+            .sorted { m1, m2 in
+                let c1 = m1.isCompleted(on: today)
+                let c2 = m2.isCompleted(on: today)
+                if c1 != c2 {
+                    return !c1 && c2
+                }
+                return false
+            }
+    }
+    
     var todayHabitsCompletedCount: Int {
         dailyHabits.filter { $0.isCompleted(on: Date()) }.count
     }
     
     var todayMedicationsCompletedCount: Int {
-        activeMedications.filter { $0.isCompleted(on: Date()) }.count
+        dueMedicationsForToday.filter { $0.isCompleted(on: Date()) }.count
     }
     
     var todayTotalTargetSteps: Int {
         let habitSteps = dailyHabits.reduce(0) { $0 + $1.targetCountPerDay }
-        let medSteps = activeMedications.reduce(0) { $0 + $1.targetCountPerDay }
+        let medSteps = dueMedicationsForToday.reduce(0) { $0 + $1.targetCountPerDay }
         return habitSteps + medSteps
     }
     
     var todayCompletedSteps: Int {
         let habitDone = dailyHabits.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
-        let medDone = activeMedications.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
+        let medDone = dueMedicationsForToday.reduce(0) { $0 + min($1.completedCount(on: Date()), $1.targetCountPerDay) }
         return habitDone + medDone
     }
     

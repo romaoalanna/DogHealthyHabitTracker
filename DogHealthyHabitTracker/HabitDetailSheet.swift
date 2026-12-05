@@ -71,7 +71,7 @@ struct HabitDetailSheet: View {
                                     
                                     Text(target > 1 ? "\(count) of \(target) completed" : (habit.isCompleted(on: Date()) ? "Completed today" : "Not yet completed"))
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(habit.isCompleted(on: Date()) ? DogTheme.primaryGreen : DogTheme.accentOrange)
+                                        .foregroundStyle(habit.isCompleted(on: Date()) ? DogTheme.primaryGreen : DogTheme.darkOrange)
                                 }
                                 
                                 Spacer()
@@ -89,7 +89,7 @@ struct HabitDetailSheet: View {
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
                                     .background(habit.isCompleted(on: Date()) ? DogTheme.softGreen : DogTheme.softOrange)
-                                    .foregroundStyle(habit.isCompleted(on: Date()) ? DogTheme.primaryGreen : DogTheme.accentOrange)
+                                    .foregroundStyle(habit.isCompleted(on: Date()) ? DogTheme.primaryGreen : DogTheme.darkOrange)
                                     .clipShape(Capsule())
                                 }
                                 .buttonStyle(.plain)

@@ -11,9 +11,9 @@ enum DogTheme {
     static let softBlue = Color(red: 0.91, green: 0.95, blue: 0.99)
     
     // Accent Colors
-    static let accentOrange = Color(red: 0.98, green: 0.52, blue: 0.18)
-    static let darkOrange = Color(red: 0.85, green: 0.40, blue: 0.10)
-    static let softOrange = Color(red: 1.00, green: 0.94, blue: 0.88)
+    static let accentOrange = Color(red: 0.90, green: 0.41, blue: 0.09)
+    static let darkOrange = Color(red: 0.72, green: 0.27, blue: 0.02)
+    static let softOrange = Color(red: 1.00, green: 0.94, blue: 0.87)
     
     // Richer Palette
     static let purpleAccent = Color(red: 0.53, green: 0.33, blue: 0.82)

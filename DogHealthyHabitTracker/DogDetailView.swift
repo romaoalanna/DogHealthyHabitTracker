@@ -30,18 +30,7 @@ struct DogDetailView: View {
     @State private var selectedHabitForDetail: IdentifiableUUID? = nil
     
     @State private var showingRoutineSummarySheet = false
-    @State private var newMedName = ""
-    @State private var newMedDosage = ""
-    @State private var newMedFrequency = "Once Daily"
-    
-    private let medicationFrequencyOptions = [
-        "Once Daily",
-        "2x a Day",
-        "3x a Day",
-        "Weekly",
-        "Monthly",
-        "As Needed"
-    ]
+    @State private var medicationToEdit: Medication? = nil
     
     @Environment(\.dismiss) private var dismiss
     
@@ -136,7 +125,14 @@ struct DogDetailView: View {
                     }
                 }
                 .sheet(isPresented: $showingAddMedSheet) {
-                    addMedicationSheet(dogId: dog.id)
+                    MedicationFormSheet { newMed in
+                        store.addMedication(to: dog.id, medication: newMed)
+                    }
+                }
+                .sheet(item: $medicationToEdit) { med in
+                    MedicationFormSheet(medicationToEdit: med) { updatedMed in
+                        store.updateMedication(for: dog.id, medication: updatedMed)
+                    }
                 }
                 .sheet(item: $selectedHabitForDetail) { item in
                     HabitDetailSheet(dogId: dog.id, habitId: item.id, store: store)
@@ -625,7 +621,7 @@ struct DogDetailView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(DogTheme.softOrange)
-                    .foregroundStyle(DogTheme.accentOrange)
+                    .foregroundStyle(DogTheme.darkOrange)
                     .clipShape(Capsule())
                 }
             }
@@ -732,7 +728,7 @@ struct DogDetailView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(abs(totalChange) < 0.1 ? DogTheme.subtleGray : (totalChange > 0 ? DogTheme.softOrange : DogTheme.softGreen))
-                .foregroundStyle(abs(totalChange) < 0.1 ? DogTheme.textSecondary : (totalChange > 0 ? DogTheme.accentOrange : DogTheme.primaryGreen))
+                .foregroundStyle(abs(totalChange) < 0.1 ? DogTheme.textSecondary : (totalChange > 0 ? DogTheme.darkOrange : DogTheme.primaryGreen))
                 .clipShape(Capsule())
             }
             
@@ -848,7 +844,7 @@ struct DogDetailView: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(DogTheme.softOrange)
-                            .foregroundStyle(DogTheme.accentOrange)
+                            .foregroundStyle(DogTheme.darkOrange)
                             .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -874,7 +870,7 @@ struct DogDetailView: View {
                                     } label: {
                                         Image(systemName: "xmark")
                                             .font(.system(size: 9, weight: .bold))
-                                            .foregroundStyle(DogTheme.accentOrange.opacity(0.8))
+                                            .foregroundStyle(DogTheme.darkOrange.opacity(0.85))
                                             .padding(2)
                                     }
                                     .buttonStyle(.plain)
@@ -882,7 +878,7 @@ struct DogDetailView: View {
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(DogTheme.softOrange)
-                                .foregroundStyle(DogTheme.accentOrange)
+                                .foregroundStyle(DogTheme.darkOrange)
                                 .clipShape(Capsule())
                             }
                         }
@@ -935,19 +931,32 @@ struct DogDetailView: View {
                         let isCompleted = med.isCompleted(on: Date())
                         let count = med.completedCount(on: Date())
                         let target = med.targetCountPerDay
+                        let dueStatus = med.nextDueStatus()
                         
                         VStack(spacing: 12) {
                             HStack(spacing: 12) {
                                 ZStack {
                                     Circle()
-                                        .fill(med.isActive ? (isCompleted ? DogTheme.softGreen : DogTheme.softPurple) : DogTheme.subtleGray)
+                                        .fill(
+                                            !med.isActive ? DogTheme.subtleGray :
+                                            isCompleted ? DogTheme.softGreen :
+                                            dueStatus.isOverdue ? DogTheme.softOrange :
+                                            dueStatus.isDueToday ? DogTheme.softPurple :
+                                            DogTheme.softTeal
+                                        )
                                         .frame(width: 40, height: 40)
                                     Image(systemName: "pills.fill")
                                         .font(.subheadline)
-                                        .foregroundStyle(med.isActive ? (isCompleted ? DogTheme.primaryGreen : DogTheme.purpleAccent) : Color.gray)
+                                        .foregroundStyle(
+                                            !med.isActive ? Color.gray :
+                                            isCompleted ? DogTheme.primaryGreen :
+                                            dueStatus.isOverdue ? DogTheme.accentOrange :
+                                            dueStatus.isDueToday ? DogTheme.purpleAccent :
+                                            DogTheme.tealAccent
+                                        )
                                 }
                                 
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
                                         Text(med.name)
                                             .font(.subheadline.weight(.semibold))
@@ -962,15 +971,40 @@ struct DogDetailView: View {
                                                 .background(DogTheme.subtleGray)
                                                 .foregroundStyle(DogTheme.textSecondary)
                                                 .clipShape(Capsule())
+                                        } else if dueStatus.isOverdue && !isCompleted {
+                                            Text("Overdue")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.softOrange)
+                                                .foregroundStyle(DogTheme.darkOrange)
+                                                .clipShape(Capsule())
+                                        } else if dueStatus.isDueToday && !isCompleted {
+                                            Text("Due")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.softPurple)
+                                                .foregroundStyle(DogTheme.purpleAccent)
+                                                .clipShape(Capsule())
                                         }
                                     }
                                     
-                                    Text("\(med.dosage) • \(med.frequency)")
+                                    Text(med.dosage.isEmpty ? med.frequency : "\(med.dosage) • \(med.frequency)")
                                         .font(.caption)
                                         .foregroundStyle(DogTheme.textSecondary)
                                 }
                                 
                                 Spacer()
+                                
+                                Button {
+                                    medicationToEdit = med
+                                } label: {
+                                    Image(systemName: "pencil.circle.fill")
+                                        .font(.title3)
+                                        .foregroundStyle(DogTheme.primaryBlue.opacity(0.65))
+                                }
+                                .buttonStyle(.plain)
                                 
                                 // Active / Inactive switch
                                 Toggle("", isOn: Binding(
@@ -981,19 +1015,83 @@ struct DogDetailView: View {
                                 .tint(DogTheme.primaryGreen)
                             }
                             
-                            // Today's Checkoff Row (when active)
-                            if med.isActive {
-                                Divider()
+                            // Last Given & Next Due Schedule Strip
+                            HStack(spacing: 12) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(DogTheme.primaryBlue)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("LAST GIVEN")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        Text(med.lastGivenDisplayString)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 
+                                Divider()
+                                    .frame(height: 24)
+                                
+                                HStack(spacing: 6) {
+                                    Image(systemName: dueStatus.isOverdue ? "exclamationmark.circle.fill" : "calendar.badge.clock")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(
+                                            !med.isActive ? DogTheme.textSecondary :
+                                            dueStatus.isOverdue ? DogTheme.accentOrange :
+                                            dueStatus.isDueToday ? DogTheme.purpleAccent :
+                                            DogTheme.tealAccent
+                                        )
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("NEXT DUE")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        Text(dueStatus.label)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(
+                                                !med.isActive ? DogTheme.textSecondary :
+                                                dueStatus.isOverdue ? DogTheme.darkOrange :
+                                                dueStatus.isDueToday ? DogTheme.purpleAccent :
+                                                .primary
+                                            )
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(DogTheme.softBlue.opacity(0.3))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            
+                            // Checkoff & Routine Status Row (when active)
+                            if med.isActive {
                                 HStack {
                                     HStack(spacing: 6) {
-                                        Image(systemName: isCompleted ? "checkmark.circle.fill" : "clock")
+                                        Image(systemName: isCompleted ? "checkmark.circle.fill" : (dueStatus.isDueToday ? "clock.fill" : "calendar"))
                                             .font(.caption)
-                                            .foregroundStyle(isCompleted ? DogTheme.primaryGreen : DogTheme.purpleAccent)
+                                            .foregroundStyle(
+                                                isCompleted ? DogTheme.primaryGreen :
+                                                dueStatus.isOverdue ? DogTheme.darkOrange :
+                                                dueStatus.isDueToday ? DogTheme.purpleAccent :
+                                                DogTheme.textSecondary
+                                            )
                                         
-                                        Text(isCompleted ? "Given today" : "Not given today")
-                                            .font(.caption.weight(.medium))
-                                            .foregroundStyle(isCompleted ? DogTheme.primaryGreen : DogTheme.textSecondary)
+                                        Text(
+                                            isCompleted ? "Given today" :
+                                            dueStatus.isOverdue ? "Overdue • In daily routine" :
+                                            dueStatus.isDueToday ? "Due • In daily routine" :
+                                            (med.frequency == "As Needed" ? "Give as needed" : "Not due today")
+                                        )
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(
+                                            isCompleted ? DogTheme.primaryGreen :
+                                            dueStatus.isOverdue ? DogTheme.darkOrange :
+                                            DogTheme.textSecondary
+                                        )
                                     }
                                     
                                     Spacer()
@@ -1010,16 +1108,24 @@ struct DogDetailView: View {
                                                 Text("\(count)/\(target) doses")
                                                     .font(.caption.weight(.bold))
                                             } else {
-                                                Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                                                Image(systemName: isCompleted ? "checkmark.circle.fill" : (dueStatus.isDueToday ? "circle" : "plus.circle.fill"))
                                                     .font(.caption.weight(.bold))
-                                                Text(isCompleted ? "Completed" : "Mark as Given")
+                                                Text(isCompleted ? "Completed" : (dueStatus.isDueToday ? "Mark as Given" : "Log Dose"))
                                                     .font(.caption.weight(.bold))
                                             }
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .background(isCompleted ? DogTheme.softGreen : DogTheme.softPurple)
-                                        .foregroundStyle(isCompleted ? DogTheme.primaryGreen : DogTheme.purpleAccent)
+                                        .background(
+                                            isCompleted ? DogTheme.softGreen :
+                                            dueStatus.isDueToday ? DogTheme.softPurple :
+                                            DogTheme.softBlue
+                                        )
+                                        .foregroundStyle(
+                                            isCompleted ? DogTheme.primaryGreen :
+                                            dueStatus.isDueToday ? DogTheme.purpleAccent :
+                                            DogTheme.primaryBlue
+                                        )
                                         .clipShape(Capsule())
                                     }
                                     .buttonStyle(.plain)
@@ -1032,11 +1138,22 @@ struct DogDetailView: View {
                                 .fill(DogTheme.pureWhite)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(med.isActive && isCompleted ? DogTheme.primaryGreen.opacity(0.2) : Color.black.opacity(0.04), lineWidth: 1)
+                                        .stroke(
+                                            med.isActive && isCompleted ? DogTheme.primaryGreen.opacity(0.2) :
+                                            med.isActive && dueStatus.isOverdue ? DogTheme.accentOrange.opacity(0.25) :
+                                            Color.black.opacity(0.04),
+                                            lineWidth: 1
+                                        )
                                 )
                         )
                         .shadow(color: Color.black.opacity(0.025), radius: 6, x: 0, y: 2)
                         .contextMenu {
+                            Button {
+                                medicationToEdit = med
+                            } label: {
+                                Label("Edit Schedule & Details", systemImage: "pencil")
+                            }
+                            
                             Button(role: .destructive) {
                                 store.deleteMedication(from: dog.id, medicationId: med.id)
                             } label: {
@@ -1064,7 +1181,7 @@ struct DogDetailView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(DogTheme.softOrange)
-                        .foregroundStyle(DogTheme.accentOrange)
+                        .foregroundStyle(DogTheme.darkOrange)
                         .clipShape(Capsule())
                     }
                 }
@@ -1115,7 +1232,7 @@ struct DogDetailView: View {
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(DogTheme.softOrange)
-                                .foregroundStyle(DogTheme.accentOrange)
+                                .foregroundStyle(DogTheme.darkOrange)
                                 .clipShape(Capsule())
                             }
                         }
@@ -1128,50 +1245,185 @@ struct DogDetailView: View {
         }
     }
     
-    // MARK: - Add Medication Sheet
+    // MARK: - Medication Form Sheet (Add & Edit)
+}
+
+struct MedicationFormSheet: View {
+    var medicationToEdit: Medication? = nil
+    var onSave: (Medication) -> Void
     
-    private func addMedicationSheet(dogId: UUID) -> some View {
+    @Environment(\.dismiss) private var dismiss
+    
+    @State private var name: String
+    @State private var dosage: String
+    @State private var frequency: String
+    @State private var isActive: Bool
+    @State private var hasLastGiven: Bool
+    @State private var lastGivenDate: Date
+    @State private var nextDueDate: Date
+    
+    private let frequencyOptions = [
+        "Once Daily",
+        "2x a Day",
+        "3x a Day",
+        "Weekly",
+        "Monthly",
+        "As Needed"
+    ]
+    
+    init(medicationToEdit: Medication? = nil, onSave: @escaping (Medication) -> Void) {
+        self.medicationToEdit = medicationToEdit
+        self.onSave = onSave
+        
+        if let med = medicationToEdit {
+            _name = State(initialValue: med.name)
+            _dosage = State(initialValue: med.dosage)
+            _frequency = State(initialValue: med.frequency)
+            _isActive = State(initialValue: med.isActive)
+            _hasLastGiven = State(initialValue: med.lastGivenDate != nil)
+            _lastGivenDate = State(initialValue: med.lastGivenDate ?? Date())
+            _nextDueDate = State(initialValue: med.nextDueDate ?? Calendar.current.startOfDay(for: Date()))
+        } else {
+            _name = State(initialValue: "")
+            _dosage = State(initialValue: "")
+            _frequency = State(initialValue: "Once Daily")
+            _isActive = State(initialValue: true)
+            _hasLastGiven = State(initialValue: false)
+            _lastGivenDate = State(initialValue: Date())
+            _nextDueDate = State(initialValue: Calendar.current.startOfDay(for: Date()))
+        }
+    }
+    
+    var body: some View {
         NavigationStack {
             Form {
                 Section("Medication Info") {
-                    TextField("Name (e.g. Heartgard, Apoquel, Omega Oil)", text: $newMedName)
-                    TextField("Dosage (e.g. 1 tablet, 5mg, 1 pump)", text: $newMedDosage)
+                    TextField("Name (e.g. Heartgard, Apoquel, Omega Oil)", text: $name)
+                    TextField("Dosage (e.g. 1 tablet, 5mg, 1 pump)", text: $dosage)
                     
-                    Picker("Frequency", selection: $newMedFrequency) {
-                        ForEach(medicationFrequencyOptions, id: \.self) { freq in
+                    Picker("Frequency", selection: $frequency) {
+                        ForEach(frequencyOptions, id: \.self) { freq in
                             Text(freq).tag(freq)
                         }
                     }
+                    
+                    if medicationToEdit != nil {
+                        Toggle("Active", isOn: $isActive)
+                            .tint(DogTheme.primaryGreen)
+                    }
+                }
+                
+                Section {
+                    Toggle("Record Last Given Time", isOn: $hasLastGiven)
+                        .tint(DogTheme.primaryBlue)
+                    
+                    if hasLastGiven {
+                        DatePicker("Last Given", selection: $lastGivenDate, displayedComponents: [.date, .hourAndMinute])
+                    }
+                    
+                    if frequency != "As Needed" {
+                        DatePicker("Next Due Date", selection: $nextDueDate, displayedComponents: .date)
+                    } else {
+                        HStack {
+                            Text("Next Due")
+                            Spacer()
+                            Text("As needed (not in daily routine)")
+                                .font(.caption)
+                                .foregroundStyle(DogTheme.textSecondary)
+                        }
+                    }
+                } header: {
+                    Text("Schedule")
+                } footer: {
+                    Text(frequency == "As Needed"
+                         ? "As-needed medications stay in the Medical tab and aren't added to the daily routine."
+                         : "This medication will only appear in Today's Healthy Routine when it is due.")
                 }
             }
-            .navigationTitle("Add Medication")
+            .navigationTitle(medicationToEdit == nil ? "Add Medication" : "Edit Medication")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: frequency) { _, newFreq in
+                if newFreq != "As Needed", hasLastGiven,
+                   let calculated = Medication.calculateNextDueDate(from: lastGivenDate, frequency: newFreq) {
+                    nextDueDate = calculated
+                }
+            }
+            .onChange(of: lastGivenDate) { _, newDate in
+                if frequency != "As Needed", hasLastGiven,
+                   let calculated = Medication.calculateNextDueDate(from: newDate, frequency: frequency) {
+                    nextDueDate = calculated
+                }
+            }
+            .onChange(of: hasLastGiven) { _, isOn in
+                if isOn, frequency != "As Needed",
+                   let calculated = Medication.calculateNextDueDate(from: lastGivenDate, frequency: frequency) {
+                    nextDueDate = calculated
+                } else if !isOn, frequency != "As Needed" {
+                    nextDueDate = Calendar.current.startOfDay(for: Date())
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        showingAddMedSheet = false
+                        dismiss()
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        let med = Medication(
-                            name: newMedName.trimmingCharacters(in: .whitespaces),
-                            dosage: newMedDosage.trimmingCharacters(in: .whitespaces),
-                            frequency: newMedFrequency,
-                            isActive: true
-                        )
-                        store.addMedication(to: dogId, medication: med)
-                        newMedName = ""
-                        newMedDosage = ""
-                        newMedFrequency = "Once Daily"
-                        showingAddMedSheet = false
+                    Button(medicationToEdit == nil ? "Add" : "Save") {
+                        saveMedication()
                     }
                     .font(.headline)
                     .foregroundStyle(DogTheme.tealAccent)
-                    .disabled(newMedName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
+    }
+    
+    private func saveMedication() {
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+        let trimmedDosage = dosage.trimmingCharacters(in: .whitespaces)
+        let resolvedNextDue: Date? = (frequency == "As Needed") ? nil : Calendar.current.startOfDay(for: nextDueDate)
+        
+        if var existing = medicationToEdit {
+            existing.name = trimmedName
+            existing.dosage = trimmedDosage
+            existing.frequency = frequency
+            existing.isActive = isActive
+            if hasLastGiven {
+                existing.lastGivenDate = lastGivenDate
+                if !existing.givenDates.contains(where: { abs($0.timeIntervalSince(lastGivenDate)) < 60 }) {
+                    existing.givenDates.append(lastGivenDate)
+                }
+                let key = DailyHabit.dateKey(from: lastGivenDate)
+                if !existing.completedDateStrings.contains(key) {
+                    existing.completedDateStrings.append(key)
+                }
+            } else {
+                existing.lastGivenDate = nil
+                existing.givenDates = []
+                existing.completedDateStrings = []
+            }
+            existing.nextDueDate = resolvedNextDue
+            onSave(existing)
+        } else {
+            let resolvedLastGiven: Date? = hasLastGiven ? lastGivenDate : nil
+            let givenDates = resolvedLastGiven.map { [$0] } ?? []
+            let completedStrings = resolvedLastGiven.map { [DailyHabit.dateKey(from: $0)] } ?? []
+            
+            let newMed = Medication(
+                name: trimmedName,
+                dosage: trimmedDosage,
+                frequency: frequency,
+                isActive: true,
+                completedDateStrings: completedStrings,
+                givenDates: givenDates,
+                lastGivenDate: resolvedLastGiven,
+                nextDueDate: resolvedNextDue
+            )
+            onSave(newMed)
+        }
+        dismiss()
     }
 }
 
@@ -1193,7 +1445,7 @@ struct RoutineSummarySheetView: View {
                     // Pending items ("Still To Do")
                     Section {
                         let pendingHabits = dog.dailyHabits.filter { !$0.isCompleted(on: Date()) }
-                        let pendingMeds = dog.activeMedications.filter { !$0.isCompleted(on: Date()) }
+                        let pendingMeds = dog.dueMedicationsForToday.filter { !$0.isCompleted(on: Date()) }
                         
                         if pendingHabits.isEmpty && pendingMeds.isEmpty {
                             HStack(spacing: 10) {
@@ -1305,7 +1557,7 @@ struct RoutineSummarySheetView: View {
                     // Completed items
                     Section {
                         let completedHabits = dog.dailyHabits.filter { $0.isCompleted(on: Date()) }
-                        let completedMeds = dog.activeMedications.filter { $0.isCompleted(on: Date()) }
+                        let completedMeds = dog.dueMedicationsForToday.filter { $0.isCompleted(on: Date()) }
                         
                         if completedHabits.isEmpty && completedMeds.isEmpty {
                             Text("No items completed yet today.")

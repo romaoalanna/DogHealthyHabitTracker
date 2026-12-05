@@ -3,6 +3,7 @@ import SwiftUI
 struct DogListView: View {
     @State private var store = DogStore()
     @State private var showingAddDogSheet = false
+    @State private var showingAllDogsRoutineSheet = false
     @State private var dogToEdit: Dog?
     
     // Overall stats
@@ -85,91 +86,113 @@ struct DogListView: View {
                     store.addDog(newDog)
                 }
             }
+            .sheet(isPresented: $showingAllDogsRoutineSheet) {
+                AllDogsRoutineSummarySheetView(store: store)
+            }
         }
     }
     
     // MARK: - Summary Dashboard
     
     private var summaryDashboard: some View {
-        VStack(spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "pawprint.fill")
-                            .font(.caption)
-                            .foregroundStyle(DogTheme.primaryGreen)
-                        Text("TODAY'S HEALTH HABITS")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(DogTheme.textSecondary)
+        Button {
+            showingAllDogsRoutineSheet = true
+        } label: {
+            VStack(spacing: 14) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "pawprint.fill")
+                                .font(.caption)
+                                .foregroundStyle(DogTheme.primaryGreen)
+                            Text("TODAY'S HEALTH HABITS")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(DogTheme.textSecondary)
+                        }
+                        
+                        Text("\(completedHabitsToday) of \(totalHabitsToday) Steps Done")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.primary)
                     }
                     
-                    Text("\(completedHabitsToday) of \(totalHabitsToday) Steps Done")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.primary)
+                    Spacer()
+                    
+                    // Progress Circle
+                    ZStack {
+                        Circle()
+                            .stroke(DogTheme.subtleGray, lineWidth: 6)
+                            .frame(width: 54, height: 54)
+                        
+                        Circle()
+                            .trim(from: 0, to: CGFloat(overallProgress))
+                            .stroke(
+                                DogTheme.greenBlueGradient,
+                                style: StrokeStyle(lineWidth: 6, lineCap: .round)
+                            )
+                            .frame(width: 54, height: 54)
+                            .rotationEffect(.degrees(-90))
+                            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: overallProgress)
+                        
+                        Text("\(Int(overallProgress * 100))%")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(DogTheme.primaryBlue)
+                    }
                 }
                 
-                Spacer()
+                // Habit Progress Bar
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(DogTheme.subtleGray)
+                            .frame(height: 8)
+                        
+                        Capsule()
+                            .fill(DogTheme.greenBlueGradient)
+                            .frame(width: max(0, min(geo.size.width * CGFloat(overallProgress), geo.size.width)), height: 8)
+                            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: overallProgress)
+                    }
+                }
+                .frame(height: 8)
                 
-                // Progress Circle
-                ZStack {
-                    Circle()
-                        .stroke(DogTheme.subtleGray, lineWidth: 6)
-                        .frame(width: 54, height: 54)
+                // Quick motivation note + Still To Do action pill
+                HStack(spacing: 8) {
+                    Image(systemName: overallProgress == 1.0 ? "sparkles" : "flame.fill")
+                        .font(.caption)
+                        .foregroundStyle(DogTheme.accentOrange)
                     
-                    Circle()
-                        .trim(from: 0, to: CGFloat(overallProgress))
-                        .stroke(
-                            DogTheme.greenBlueGradient,
-                            style: StrokeStyle(lineWidth: 6, lineCap: .round)
-                        )
-                        .frame(width: 54, height: 54)
-                        .rotationEffect(.degrees(-90))
-                        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: overallProgress)
+                    Text(overallProgress == 1.0 ? "Great job! All dogs cared for today!" : "Tap to view what's still to do")
+                        .font(.caption)
+                        .foregroundStyle(DogTheme.textSecondary)
+                        .lineLimit(1)
                     
-                    Text("\(Int(overallProgress * 100))%")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(DogTheme.primaryBlue)
+                    Spacer()
+                    
+                    let remainingSteps = max(0, totalHabitsToday - completedHabitsToday)
+                    HStack(spacing: 4) {
+                        Text(remainingSteps > 0 ? "Still To Do (\(remainingSteps))" : "All Done")
+                            .font(.caption2.weight(.bold))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(remainingSteps == 0 && totalHabitsToday > 0 ? DogTheme.softGreen : DogTheme.softBlue)
+                    .foregroundStyle(remainingSteps == 0 && totalHabitsToday > 0 ? DogTheme.primaryGreen : DogTheme.primaryBlue)
+                    .clipShape(Capsule())
                 }
             }
-            
-            // Habit Progress Bar
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(DogTheme.subtleGray)
-                        .frame(height: 8)
-                    
-                    Capsule()
-                        .fill(DogTheme.greenBlueGradient)
-                        .frame(width: max(0, min(geo.size.width * CGFloat(overallProgress), geo.size.width)), height: 8)
-                        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: overallProgress)
-                }
-            }
-            .frame(height: 8)
-            
-            // Quick motivation note
-            HStack(spacing: 6) {
-                Image(systemName: overallProgress == 1.0 ? "sparkles" : "flame.fill")
-                    .font(.caption)
-                    .foregroundStyle(DogTheme.accentOrange)
-                
-                Text(overallProgress == 1.0 ? "Great job! All your dogs are fully cared for today!" : "Keep up the routine to keep your dogs healthy and happy.")
-                    .font(.caption)
-                    .foregroundStyle(DogTheme.textSecondary)
-                
-                Spacer()
-            }
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(DogTheme.pureWhite)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(DogTheme.primaryGreen.opacity(0.12), lineWidth: 1)
+                    )
+            )
+            .shadow(color: DogTheme.primaryGreen.opacity(0.06), radius: 10, x: 0, y: 4)
         }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(DogTheme.pureWhite)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(DogTheme.primaryGreen.opacity(0.12), lineWidth: 1)
-                )
-        )
-        .shadow(color: DogTheme.primaryGreen.opacity(0.06), radius: 10, x: 0, y: 4)
+        .buttonStyle(.plain)
     }
     
     // MARK: - Dog Card
@@ -220,7 +243,7 @@ struct DogListView: View {
                 
                 // Status Badge
                 VStack(alignment: .trailing, spacing: 4) {
-                    if dog.dailyHabits.isEmpty && dog.activeMedications.isEmpty {
+                    if dog.dailyHabits.isEmpty && dog.dueMedicationsForToday.isEmpty {
                         Text("No Routine")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 8)
@@ -258,7 +281,7 @@ struct DogListView: View {
             }
             
             // Quick Habit & Medication Checklist Row (Allows quick check-in right from card!)
-            if !dog.dailyHabits.isEmpty || !dog.activeMedications.isEmpty {
+            if !dog.dailyHabits.isEmpty || !dog.dueMedicationsForToday.isEmpty {
                 Divider()
                 
                 VStack(alignment: .leading, spacing: 8) {
@@ -307,8 +330,8 @@ struct DogListView: View {
                                 .buttonStyle(.plain)
                             }
                             
-                            // Active Medications in Today's Checklist
-                            ForEach(dog.activeMedications) { med in
+                            // Due Medications in Today's Checklist
+                            ForEach(dog.dueMedicationsForToday) { med in
                                 let isDone = med.isCompleted(on: Date())
                                 let count = med.completedCount(on: Date())
                                 let target = med.targetCountPerDay
@@ -423,4 +446,295 @@ struct DogListView: View {
 
 #Preview {
     DogListView()
+}
+
+#Preview("All Dogs Still To Do") {
+    AllDogsRoutineSummarySheetView(store: DogStore())
+}
+
+// MARK: - All Dogs Still To Do Sheet
+
+struct AllDogsRoutineSummarySheetView: View {
+    @Bindable var store: DogStore
+    @Environment(\.dismiss) private var dismiss
+    
+    private var dogsWithPendingItems: [(dog: Dog, pendingHabits: [DailyHabit], pendingMeds: [Medication])] {
+        store.dogs.compactMap { dog in
+            let pendingHabits = dog.dailyHabits.filter { !$0.isCompleted(on: Date()) }
+            let pendingMeds = dog.dueMedicationsForToday.filter { !$0.isCompleted(on: Date()) }
+            guard !pendingHabits.isEmpty || !pendingMeds.isEmpty else { return nil }
+            return (dog, pendingHabits, pendingMeds)
+        }
+    }
+    
+    private var dogsWithCompletedItems: [(dog: Dog, completedHabits: [DailyHabit], completedMeds: [Medication])] {
+        store.dogs.compactMap { dog in
+            let completedHabits = dog.dailyHabits.filter { $0.isCompleted(on: Date()) }
+            let completedMeds = dog.dueMedicationsForToday.filter { $0.isCompleted(on: Date()) }
+            guard !completedHabits.isEmpty || !completedMeds.isEmpty else { return nil }
+            return (dog, completedHabits, completedMeds)
+        }
+    }
+    
+    var body: some View {
+        NavigationStack {
+            List {
+                if dogsWithPendingItems.isEmpty {
+                    Section {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(DogTheme.primaryGreen)
+                            Text("All habits and due medications completed for all dogs today!")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(DogTheme.primaryGreen)
+                        }
+                        .padding(.vertical, 4)
+                    } header: {
+                        Label("Still To Do", systemImage: "clock.badge.exclamationmark")
+                            .foregroundStyle(DogTheme.coralAccent)
+                    }
+                } else {
+                    ForEach(dogsWithPendingItems, id: \.dog.id) { entry in
+                        Section {
+                            ForEach(entry.pendingHabits) { habit in
+                                let done = habit.completedCount(on: Date())
+                                let target = habit.targetCountPerDay
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleHabit(dogId: entry.dog.id, habitId: habit.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: habit.category.iconName)
+                                            .font(.subheadline)
+                                            .foregroundStyle(habit.category.color)
+                                            .frame(width: 24)
+                                        
+                                        Text(habit.title)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        
+                                        Spacer()
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(done > 0 ? DogTheme.softPurple : DogTheme.subtleGray)
+                                                .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: done > 0 ? "circle.inset.filled" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary.opacity(0.6))
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            
+                            ForEach(entry.pendingMeds) { med in
+                                let done = med.completedCount(on: Date())
+                                let target = med.targetCountPerDay
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleMedicationDailyCompletion(dogId: entry.dog.id, medicationId: med.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "pills.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(DogTheme.purpleAccent)
+                                            .frame(width: 24)
+                                        
+                                        Text(med.name)
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        
+                                        Spacer()
+                                        
+                                        Text("Medication")
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(DogTheme.softTeal)
+                                            .foregroundStyle(DogTheme.tealAccent)
+                                            .clipShape(Capsule())
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(done > 0 ? DogTheme.softPurple : DogTheme.subtleGray)
+                                                .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: done > 0 ? "circle.inset.filled" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(done > 0 ? DogTheme.purpleAccent : DogTheme.textSecondary.opacity(0.6))
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } header: {
+                            HStack(spacing: 8) {
+                                DogAvatarView(
+                                    photoData: entry.dog.photoData,
+                                    iconName: entry.dog.iconName,
+                                    avatarColor: entry.dog.avatarColor,
+                                    size: 20
+                                )
+                                Text("\(entry.dog.name) • Still To Do")
+                                    .foregroundStyle(DogTheme.coralAccent)
+                                
+                                Spacer()
+                                
+                                let stepsLeft = entry.dog.todayTotalTargetSteps - entry.dog.todayCompletedSteps
+                                Text("\(stepsLeft) left")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(DogTheme.purpleAccent)
+                            }
+                        } footer: {
+                            if entry.dog.id == dogsWithPendingItems.last?.dog.id {
+                                Text("Tap any item to check it off or record progress.")
+                                    .font(.caption2)
+                                    .foregroundStyle(DogTheme.textSecondary)
+                            }
+                        }
+                    }
+                }
+                
+                // Completed Items Section across all dogs
+                Section {
+                    if dogsWithCompletedItems.isEmpty {
+                        Text("No items completed yet today.")
+                            .font(.subheadline)
+                            .foregroundStyle(DogTheme.textSecondary)
+                    } else {
+                        ForEach(dogsWithCompletedItems, id: \.dog.id) { entry in
+                            ForEach(entry.completedHabits) { habit in
+                                let done = habit.completedCount(on: Date())
+                                let target = habit.targetCountPerDay
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleHabit(dogId: entry.dog.id, habitId: habit.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: habit.category.iconName)
+                                            .font(.subheadline)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                            .frame(width: 24)
+                                        
+                                        Text(habit.title)
+                                            .font(.body)
+                                            .strikethrough(true, color: DogTheme.textSecondary)
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        
+                                        Spacer()
+                                        
+                                        Text(entry.dog.name)
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(entry.dog.avatarColor.opacity(0.14))
+                                            .foregroundStyle(entry.dog.avatarColor)
+                                            .clipShape(Capsule())
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.softGreen)
+                                                .foregroundStyle(DogTheme.primaryGreen)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            
+                            ForEach(entry.completedMeds) { med in
+                                let done = med.completedCount(on: Date())
+                                let target = med.targetCountPerDay
+                                
+                                Button {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                                        store.toggleMedicationDailyCompletion(dogId: entry.dog.id, medicationId: med.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "pills.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                            .frame(width: 24)
+                                        
+                                        Text(med.name)
+                                            .font(.body)
+                                            .strikethrough(true, color: DogTheme.textSecondary)
+                                            .foregroundStyle(DogTheme.textSecondary)
+                                        
+                                        Spacer()
+                                        
+                                        Text(entry.dog.name)
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(entry.dog.avatarColor.opacity(0.14))
+                                            .foregroundStyle(entry.dog.avatarColor)
+                                            .clipShape(Capsule())
+                                        
+                                        if target > 1 {
+                                            Text("\(done)/\(target)")
+                                                .font(.caption2.weight(.bold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(DogTheme.softGreen)
+                                                .foregroundStyle(DogTheme.primaryGreen)
+                                                .clipShape(Capsule())
+                                        }
+                                        
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.title3)
+                                            .foregroundStyle(DogTheme.primaryGreen)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                } header: {
+                    Label("Completed Today", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(DogTheme.primaryGreen)
+                }
+            }
+            .navigationTitle("All Dogs • Still To Do")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .font(.headline)
+                    .foregroundStyle(DogTheme.primaryBlue)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
 }
